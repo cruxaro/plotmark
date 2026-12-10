@@ -1,0 +1,39 @@
+import { defineConfig, devices } from '@playwright/test'
+
+const baseURL = 'http://localhost:4173'
+
+export default defineConfig({
+  testDir: 'tests/e2e',
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 4,
+  forbidOnly: !!process.env.CI,
+  reporter: 'list',
+  use: { baseURL, trace: 'retain-on-failure', timezoneId: 'America/Chicago' },
+  projects: [
+    {
+      name: 'chromium-desktop',
+      use: { browserName: 'chromium', viewport: { width: 1440, height: 1000 } },
+    },
+    {
+      name: 'webkit-desktop',
+      use: { browserName: 'webkit', viewport: { width: 1440, height: 1000 } },
+    },
+    {
+      name: 'chromium-phone',
+      use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } },
+    },
+    {
+      name: 'webkit-phone',
+      use: {
+        ...devices['iPhone 13 mini'],
+        viewport: { width: 375, height: 812 },
+      },
+    },
+  ],
+  webServer: {
+    command:
+      'npm run build && npm run preview -- --host localhost --strictPort',
+    url: baseURL,
+    reuseExistingServer: false,
+  },
+})

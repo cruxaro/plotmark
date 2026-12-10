@@ -1,0 +1,415 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+
+const view = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true })
+const complete = (page: Page, title: string) =>
+  page.getByRole('button', { name: `Complete ${title}`, exact: true })
+const actions = (page: Page, title: string) =>
+  page.getByRole('button', { name: `Actions for ${title}`, exact: true })
+const draftTitle = (page: Page) =>
+  page.getByRole('textbox', { name: 'New task title' })
+const growth = (page: Page) =>
+  page.getByRole('meter', { name: 'Growth in this bed' })
+
+async function openWorkspace(page: Page) {
+  await page.goto('/')
+  await expect(view(page, 'Add')).toBeEnabled()
+}
+
+async function add(page: Page, title: string, dueDate?: string) {
+  await draftTitle(page).fill(title)
+  if (dueDate) await page.getByLabel('Due date (optional)').fill(dueDate)
+  await draftTitle(page).press('Enter')
+  await expect(complete(page, title)).toBeVisible()
+}
+
+async function confirmDelete(page: Page, title: string) {
+  await actions(page, title).click()
+  await page.getByRole('menuitem', { name: 'Delete task' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete task?' })
+  await expect(
+    dialog.getByText('Deleting a completed task keeps the growth it earned.'),
+  ).toBeVisible()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+}
+
+test('add, edit, complete, undo, reopen, and delete with persistence', async ({
+  page,
+}) => {
+  const consoleErrors: string[] = []
+  const externalRequests: string[] = []
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text())
+  })
+  page.on('request', (request) => {
+    if (new URL(request.url()).origin !== 'http://localhost:4173')
+      externalRequests.push(request.url())
+  })
+  await openWorkspace(page)
+  await expect(view(page, 'Open')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Optional', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Due date (optional)')).toHaveValue('')
+  const bed = page.getByRole('img', { name: 'Garden bed 1' })
+  await expect(bed).toHaveAccessibleDescription(
+    'Bare soil with six planting spots',
+  )
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await add(page, 'Read the field notes', '2026-05-28')
+
+  const original = 'Read the field notes'
+  const title = 'File the field notes'
+  await actions(page, original).click()
+  await page.getByRole('menuitem', { name: 'Edit task' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit task' })
+  await expect(edit.getByLabel('Title', { exact: true })).toHaveValue(original)
+  await expect(edit.getByLabel('Due date (optional)')).toHaveValue('2026-05-28')
+  await edit.getByLabel('Title', { exact: true }).fill(title)
+  await edit.getByLabel('Due date (optional)').fill('2026-06-05')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(actions(page, title)).toBeFocused()
+  await expect(page.locator('time[datetime="2026-06-05"]')).toBeVisible()
+
+  const completion = complete(page, title)
+  await completion.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toHaveText(
+    'Task completed. A sprout appeared.',
+  )
+  await expect(bed).toHaveAccessibleDescription('Basil, sprout')
+  await expect(view(page, 'Undo')).not.toBeFocused()
+  await view(page, 'Undo').click()
+  await expect(completion).toBeVisible()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+
+  await completion.click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await page.reload()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await view(page, 'Completed').click()
+  await page.getByRole('button', { name: `Reopen ${title}` }).click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await view(page, 'Open').click()
+  await expect(completion).toBeVisible()
+  await completion.click()
+  await view(page, 'Completed').click()
+  await confirmDelete(page, title)
+  await expect(
+    page.getByRole('heading', { name: 'No completed tasks' }),
+  ).toBeVisible()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await add(page, 'Open task to delete')
+  await confirmDelete(page, 'Open task to delete')
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'No open tasks' }),
+  ).toBeVisible()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await view(page, 'Completed').click()
+  await expect(
+    page.getByRole('heading', { name: 'No completed tasks' }),
+  ).toBeVisible()
+  expect(consoleErrors).toEqual([])
+  expect(externalRequests).toEqual([])
+})
+
+test('matures plants, prevents repeat submissions, rolls over, and browses beds', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await draftTitle(page).fill('   ')
+  await draftTitle(page).press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('Enter a task title.')
+  const first = 'Plant 01'
+  await draftTitle(page).fill(first)
+  await page.getByRole('form', { name: 'Add a task' }).evaluate((form) => {
+    const composer = form as HTMLFormElement
+    composer.requestSubmit()
+    composer.requestSubmit()
+  })
+  await expect(complete(page, first)).toHaveCount(1)
+  await complete(page, first).evaluate((button) => {
+    const toggle = button as HTMLButtonElement
+    toggle.click()
+    toggle.click()
+  })
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  for (let index = 2; index <= 19; index++) {
+    const title = `Plant ${String(index).padStart(2, '0')}`
+    await add(page, title)
+    await complete(page, title).click()
+    await expect(growth(page)).toHaveAttribute(
+      'aria-valuenow',
+      index === 19 ? '1' : String(index),
+    )
+    if (index === 2 || index === 3) {
+      await expect(
+        page.getByRole('img', { name: 'Garden bed 1' }),
+      ).toHaveAccessibleDescription(
+        index === 2 ? 'Basil, young' : 'Basil, mature',
+      )
+    }
+  }
+  await expect(
+    page.getByRole('img', { name: 'Garden bed 2' }),
+  ).toHaveAccessibleDescription('Calendula, sprout')
+  await expect(page.getByText('19 contributions')).toBeVisible()
+  await view(page, 'Previous bed').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '18')
+  await expect(
+    page.getByRole('img', { name: 'Garden bed 1' }),
+  ).toHaveAccessibleDescription(
+    'Basil, mature; Calendula, mature; Oats, mature; Nasturtium, mature; Fern, mature; Chamomile, mature',
+  )
+  await view(page, 'Next bed').click()
+  await expect(page.getByRole('img', { name: 'Garden bed 2' })).toBeVisible()
+})
+
+async function clickInBothTabs(tabs: [Page, Page], buttonName: string) {
+  const [first] = tabs
+  // Hold a write transaction so both clicks reach the app before either write commits.
+  await first.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('plotmark')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const connection = open.result
+          const transaction = connection.transaction(
+            ['tasks', 'growth'],
+            'readwrite',
+          )
+          const tasks = transaction.objectStore('tasks')
+          let released = false
+          window.addEventListener(
+            'release-test-transaction',
+            () => {
+              released = true
+            },
+            { once: true },
+          )
+          transaction.oncomplete = () => connection.close()
+          transaction.onabort = () => reject(transaction.error)
+
+          function keepOpen() {
+            tasks.get('').onsuccess = () => {
+              if (!released) keepOpen()
+              resolve()
+            }
+          }
+          keepOpen()
+        }
+      }),
+  )
+  try {
+    await Promise.all(
+      tabs.map((tab) =>
+        view(tab, buttonName).evaluate((button) =>
+          (button as HTMLButtonElement).click(),
+        ),
+      ),
+    )
+  } finally {
+    await first.evaluate(() =>
+      window.dispatchEvent(new Event('release-test-transaction')),
+    )
+  }
+}
+
+test('keeps two tabs consistent while both complete and reopen the same task', async ({
+  page,
+  context,
+}) => {
+  await openWorkspace(page)
+  await add(page, 'Shared task')
+  const other = await context.newPage()
+  await openWorkspace(other)
+  await clickInBothTabs([page, other], 'Complete Shared task')
+  for (const tab of [page, other]) {
+    await expect(growth(tab)).toHaveAttribute('aria-valuenow', '1')
+    await view(tab, 'Completed').click()
+  }
+  await clickInBothTabs([page, other], 'Reopen Shared task')
+  for (const tab of [page, other]) {
+    await expect(growth(tab)).toHaveAttribute('aria-valuenow', '0')
+    await view(tab, 'Open').click()
+    await expect(complete(tab, 'Shared task')).toBeVisible()
+  }
+  await complete(other, 'Shared task').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await page.reload()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+})
+
+test('updates Today at local midnight and when the tab regains focus', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2027-01-02T05:59:00Z') })
+  await openWorkspace(page)
+  await add(page, 'Undated')
+  await add(page, 'Overdue note', '2026-12-31')
+  await add(page, 'Last task of the day', '2027-01-01')
+  await add(page, 'After midnight', '2027-01-02')
+  await add(page, 'After returning to the tab', '2027-01-03')
+  await view(page, 'Today').click()
+  await expect(page.locator('.task-title')).toHaveText([
+    'Overdue note',
+    'Last task of the day',
+  ])
+  await page.clock.fastForward(60_001)
+  await expect(page.locator('.task-title')).toHaveText([
+    'Overdue note',
+    'Last task of the day',
+    'After midnight',
+  ])
+  await expect(
+    page.locator('time[datetime="2027-01-02"]').filter({ hasText: 'Today' }),
+  ).toBeVisible()
+  await page.clock.setSystemTime(new Date('2027-01-03T17:00:00Z'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(complete(page, 'After returning to the tab')).toBeVisible()
+  await expect(complete(page, 'Undated')).toHaveCount(0)
+  await view(page, 'Open').click()
+  await expect(complete(page, 'Undated')).toBeVisible()
+})
+
+async function abortNextInsert(page: Page, storeName: string) {
+  await page.evaluate((name) => {
+    const add = IDBObjectStore.prototype.add
+    IDBObjectStore.prototype.add = function (
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      const request = add.call(this, value, key)
+      if (this.name === name) {
+        IDBObjectStore.prototype.add = add
+        this.transaction.abort()
+      }
+      return request
+    }
+  }, storeName)
+}
+
+test('recovers from failed writes with the draft and committed data intact', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await abortNextInsert(page, 'tasks')
+  const title = 'Water before sunrise'
+  await draftTitle(page).fill(title)
+  await page.getByLabel('Due date (optional)').fill('2027-03-18')
+  await view(page, 'Add').click()
+  await expect(page.getByRole('alert')).toContainText('Try Add again.')
+  await expect(draftTitle(page)).toHaveValue(title)
+  await expect(page.getByLabel('Due date (optional)')).toHaveValue('2027-03-18')
+  await expect(
+    page.getByRole('heading', { name: 'No open tasks' }),
+  ).toBeVisible()
+  await view(page, 'Add').click()
+  await expect(complete(page, title)).toBeVisible()
+
+  await abortNextInsert(page, 'growth')
+  await complete(page, title).click()
+  await expect(page.getByRole('alert')).toContainText(
+    'Try its completion button again.',
+  )
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await expect(complete(page, title)).toBeVisible()
+  await view(page, 'Completed').click()
+  await expect(
+    page.getByRole('heading', { name: 'No completed tasks' }),
+  ).toBeVisible()
+  await view(page, 'Open').click()
+  await complete(page, title).click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await page.reload()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+})
+
+test('retries a storage opening error without clearing typed input', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = IDBFactory.prototype.open
+    IDBFactory.prototype.open = function (name: string, version?: number) {
+      if (name === 'plotmark') {
+        IDBFactory.prototype.open = original
+        throw new DOMException(
+          'Storage temporarily unavailable',
+          'SecurityError',
+        )
+      }
+      return original.call(this, name, version)
+    }
+  })
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText(
+    'Check whether this browser allows site storage',
+  )
+  await expect(view(page, 'Add')).toBeDisabled()
+  await draftTitle(page).fill('Keep this draft')
+  await view(page, 'Try again').click()
+  await expect(view(page, 'Add')).toBeEnabled()
+  await expect(draftTitle(page)).toHaveValue('Keep this draft')
+  await draftTitle(page).press('Enter')
+  await expect(complete(page, 'Keep this draft')).toBeVisible()
+})
+
+test('keeps focus and long titles accessible with reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openWorkspace(page)
+  const axe = () =>
+    new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze()
+  expect((await axe()).violations).toEqual([])
+  const title = 'LongUnbrokenTitle'.repeat(13)
+  await add(page, title, '2026-11-05')
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth))
+  const menu = actions(page, title)
+  await menu.focus()
+  await expect(menu).toBeFocused()
+  await page.keyboard.press('Enter')
+  const edit = page.getByRole('menuitem', { name: 'Edit task' })
+  const remove = page.getByRole('menuitem', { name: 'Delete task' })
+  await expect(edit).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(edit).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('menu')).toBeHidden()
+  await expect(menu).not.toBeFocused()
+  await menu.press('ArrowUp')
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Delete task?' })
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(
+    dialog.getByRole('button', { name: 'Delete', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+
+  await complete(page, title).click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await expect(view(page, 'Undo')).toHaveCSS('transition-duration', '0s')
+  await view(page, 'Completed').click()
+  await expect(page.getByText(title)).toBeVisible()
+  expect((await axe()).violations).toEqual([])
+
+  const gardenLink = page.getByRole('link', { name: 'Garden' })
+  if (await gardenLink.isVisible()) {
+    await gardenLink.click()
+    await expect(page.getByRole('heading', { name: 'Garden' })).toBeInViewport()
+  }
+})
