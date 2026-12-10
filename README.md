@@ -27,6 +27,8 @@ Playwright serves the production build and runs desktop and phone-sized checks i
 
 ## Garden and storage
 
+Open Garden from the header to view the plot in 3D. Drag to turn the bed or use the camera buttons. A still illustration shows the same plants when WebGL 2 is unavailable.
+
 A garden starts with a bare six-plant bed. Three contributions grow each plant from a sprout to a young plant to a mature plant. The next contribution plants a new sprout. After 18 contributions, the following one starts a new bed. The app renders one bed at a time, and you can browse earlier beds.
 
 Dexie stores tasks and a completion ledger in the `plotmark` IndexedDB database for the app’s origin and current browser profile. Completing or reopening a task changes its state and its ledger entry in one transaction. The task ID is the ledger’s primary key, so concurrent completions cannot earn duplicate growth and an aborted write changes neither record. Reopening removes the contribution. Completing the task again restores it. Deleting a completed task removes its title, due date, and timestamps and retains its task ID in the ledger to preserve the growth. Deleting an open task leaves the count unchanged.

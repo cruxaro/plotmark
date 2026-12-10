@@ -1,4 +1,3 @@
-import { useId } from 'react'
 import {
   bedCount,
   bedGrowth,
@@ -9,6 +8,7 @@ import {
   type Stage,
   type Variety,
 } from '../garden'
+import { GardenScene } from './GardenScene'
 import { Icon } from './Icon'
 
 const palettes: Record<Variety, [string, string]> = {
@@ -109,30 +109,14 @@ const furrows = [
 ]
 
 function BedArt({ bed, growth }: { bed: number; growth: number }) {
-  const id = useId()
   const plants = furrows.map(([x, y], slot) => ({
     x,
     y,
     ...planting(bed, slot, growth),
   }))
-  const labels = plants.flatMap(({ stage, variety }) =>
-    stage ? [`${variety}, ${stages[stage - 1].toLowerCase()}`] : [],
-  )
   const depthOrder = [...plants].sort((first, second) => first.y - second.y)
   return (
-    <svg
-      className="bed-art"
-      viewBox="0 0 404 254"
-      role="img"
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-details`}
-    >
-      <title id={`${id}-title`}>Garden bed {bed + 1}</title>
-      <desc id={`${id}-details`}>
-        {labels.length
-          ? labels.join('; ')
-          : 'Bare soil with six planting spots'}
-      </desc>
+    <svg className="bed-art" viewBox="0 0 404 254" aria-hidden="true">
       <path d="m48 130 124-67 174 77-126 73Z" fill="#E0E2CC" />
       <g
         fill="none"
@@ -213,22 +197,31 @@ export function Garden({
   opening,
   selectedBed,
   selectBed,
+  retry,
 }: {
   count: number | undefined
   opening: boolean
   selectedBed: number | null
   selectBed: (bed: number | null) => void
+  retry: () => void
 }) {
   const beds = bedCount(count ?? 0)
   const bed = Math.min(selectedBed ?? beds - 1, beds - 1)
   const growth = bedGrowth(count ?? 0, bed)
+  const plants = Array.from({ length: PLANTS_PER_BED }, (_, slot) =>
+    planting(bed, slot, growth),
+  )
+  const description =
+    plants
+      .flatMap(({ stage, variety }) =>
+        stage ? [variety + ', ' + stages[stage - 1].toLowerCase()] : [],
+      )
+      .join('; ') || 'Bare soil with six planting spots'
 
   return (
     <section className="panel garden" aria-labelledby="garden">
       <header className="panel-heading">
-        <h2 id="garden" tabIndex={-1}>
-          <Icon name="sprout" /> Garden
-        </h2>
+        <h2>Garden beds</h2>
         {count !== undefined && (
           <span className="garden-total">
             <strong>{count}</strong>{' '}
@@ -239,13 +232,29 @@ export function Garden({
       <div className="garden-body">
         {count === undefined ? (
           <div className="bed-stage garden-unavailable">
-            {opening ? 'Opening garden…' : 'Garden unavailable'}
+            {opening ? (
+              <p role="status">Opening garden…</p>
+            ) : (
+              <div>
+                <p role="alert">
+                  Couldn’t open the garden. Check whether this browser allows
+                  site storage.
+                </p>
+                <button
+                  className="button secondary"
+                  type="button"
+                  onClick={retry}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
-            <div className="bed-stage">
+            <GardenScene bed={bed} growth={growth} description={description}>
               <BedArt bed={bed} growth={growth} />
-            </div>
+            </GardenScene>
             <div className="bed-details">
               <div className="bed-name">
                 <strong>Bed {String(bed + 1).padStart(2, '0')}</strong>
@@ -292,11 +301,8 @@ export function Garden({
               aria-valuemin={0}
               aria-valuemax={GROWTH_PER_BED}
             >
-              {Array.from({ length: PLANTS_PER_BED }, (_, slot) => (
-                <span
-                  key={slot}
-                  data-stage={planting(bed, slot, growth).stage}
-                />
+              {plants.map(({ stage, variety }) => (
+                <span key={variety} data-stage={stage} />
               ))}
             </div>
             <div
