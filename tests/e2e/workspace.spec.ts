@@ -1111,10 +1111,25 @@ test('keeps a large saved forest navigable at 320 px and respects reduced motion
   await expect(canvas).toHaveCount(0)
 })
 
-test('reveals the valley once and lets the viewer pause wildlife motion', async ({
+type TrackedWindow = typeof window & { gardenFrames: () => number }
+
+test('remembers the valley reveal and lets the viewer pause wildlife motion', async ({
   page,
   browserName,
 }) => {
+  await page.addInitScript(() => {
+    let frames = 0
+    Object.assign(window, { gardenFrames: () => frames })
+    const clear = WebGL2RenderingContext.prototype.clear
+    WebGL2RenderingContext.prototype.clear = function (mask) {
+      if (
+        this.canvas instanceof HTMLCanvasElement &&
+        this.canvas.closest('.garden-canvas')
+      )
+        frames++
+      clear.call(this, mask)
+    }
+  })
   await legacyContributions(page, 42)
   await page.goto('/#/garden')
   const canvas = page.locator('.garden-canvas canvas')
@@ -1133,22 +1148,34 @@ test('reveals the valley once and lets the viewer pause wildlife motion', async 
       page.evaluate(() => localStorage.getItem('plotmark.forest-visited')),
     )
     .toBe('1')
-  await view(page, 'Reset view').click()
   await pause.press('Enter')
   await expect(pause).toHaveAttribute('aria-pressed', 'true')
-  const paused = await canvas.screenshot()
-  await expect
-    .poll(async () => (await canvas.screenshot()).equals(paused))
-    .toBe(true)
-
   await page.reload()
   await expect(pause).toHaveAttribute('aria-pressed', 'true')
+  await canvas.evaluate((element) =>
+    element.scrollIntoView({ block: 'center' }),
+  )
+  await expect(canvas).toBeInViewport({ ratio: 0.5 })
+  const staysStill = await page.evaluate(async () => {
+    const frames = (window as TrackedWindow).gardenFrames
+    // Let the viewport resize settle, then check for scheduled draws.
+    await new Promise((resolve) => setTimeout(resolve, 180))
+    const before = frames()
+    await new Promise((resolve) => setTimeout(resolve, 220))
+    return frames() === before
+  })
+  expect(staysStill).toBe(true)
+
+  const before = await page.evaluate(() =>
+    (window as TrackedWindow).gardenFrames(),
+  )
   await pause.press('Enter')
   await expect(pause).toHaveAttribute('aria-pressed', 'false')
-  const running = await canvas.screenshot()
   await expect
-    .poll(async () => (await canvas.screenshot()).equals(running))
-    .toBe(false)
+    .poll(() => page.evaluate(() => (window as TrackedWindow).gardenFrames()), {
+      timeout: 10000,
+    })
+    .toBeGreaterThan(before + 2)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(pause).toHaveCount(0)
 })
