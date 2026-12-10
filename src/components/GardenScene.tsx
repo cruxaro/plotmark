@@ -7,7 +7,12 @@ import {
   type ReactNode,
 } from 'react'
 import { bedGrowth, type WateringRange } from '../garden'
-import type { CameraAction, mountGardenScene } from './garden-renderer'
+import { forestPreference, saveForestPreference } from '../forest-preferences'
+import type {
+  CameraAction,
+  ForestView,
+  mountGardenScene,
+} from './garden-renderer'
 
 const actions: [CameraAction, string, string][] = [
   ['left', 'Rotate left', '↶'],
@@ -24,24 +29,54 @@ export function GardenScene({
   growth,
   description,
   reveal,
+  forest,
+  introduce,
+  paused,
+  toggleMotion,
   children,
 }: {
   bed: number
   growth: number
   description: string
   reveal: WateringRange | null
+  forest: ForestView | null
+  introduce: boolean
+  paused: boolean
+  toggleMotion: () => void
   children: ReactNode
 }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene | null>(null)
+  const introduced = useRef(false)
   const played = useRef<WateringRange | null>(null)
   const descriptionId = useId()
   const [state, setState] = useState<'loading' | 'ready' | 'fallback'>(
     'loading',
   )
-  const drawInitialBed = useEffectEvent((controller: Scene) =>
-    controller.setBed(bed, growth),
+  const [reduced, setReduced] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
+  const drawView = useEffectEvent((controller: Scene) => {
+    const first = Boolean(
+      forest &&
+      introduce &&
+      !introduced.current &&
+      !forestPreference('visited'),
+    )
+    controller.setView(bed, growth, forest, first && !reduced && !paused)
+    controller.setMotion(!paused, reduced)
+    if (first) {
+      introduced.current = true
+      saveForestPreference('visited', true)
+    }
+  })
+
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const change = () => setReduced(query.matches)
+    query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -60,7 +95,7 @@ export function GardenScene({
           return
         }
         scene.current = controller
-        drawInitialBed(controller)
+        drawView(controller)
         setState('ready')
       })
       .catch(() => {
@@ -77,8 +112,13 @@ export function GardenScene({
   }, [])
 
   useEffect(() => {
-    scene.current?.setBed(bed, growth)
-  }, [bed, growth])
+    if (scene.current) drawView(scene.current)
+  }, [bed, growth, forest, introduce, paused, reduced])
+
+  useEffect(() => {
+    if (state === 'fallback' && forest && introduce)
+      saveForestPreference('visited', true)
+  }, [state, forest, introduce])
 
   useEffect(() => {
     const controller = scene.current
@@ -90,30 +130,30 @@ export function GardenScene({
     )
       return
     played.current = reveal
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (motion.matches) return
-    controller.revealGrowth(
-      bed,
-      bedGrowth(reveal.from, bed),
-      bedGrowth(reveal.to, bed),
-    )
-    function stopIfReduced(event: MediaQueryListEvent) {
-      if (event.matches) controller?.stopReveal()
-    }
-    motion.addEventListener('change', stopIfReduced)
-    return () => {
-      motion.removeEventListener('change', stopIfReduced)
-      controller.stopReveal()
-    }
-  }, [bed, reveal, state])
+    if (reduced) return
+    if (forest) controller.revealForest(reveal)
+    else
+      controller.revealGrowth(
+        bed,
+        bedGrowth(reveal.from, bed),
+        bedGrowth(reveal.to, bed),
+      )
+    return () => controller.stopReveal()
+  }, [bed, forest, reduced, reveal, state])
 
   return (
     <>
-      <div className="bed-stage">
+      <div className={forest ? 'bed-stage valley-stage' : 'bed-stage'}>
         <div
           className="garden-image"
           role="img"
-          aria-label={'Garden bed ' + (bed + 1)}
+          aria-label={
+            forest
+              ? forest.close
+                ? 'Trailhead clearing'
+                : 'River valley, Grove ' + (forest.grove + 1)
+              : 'Garden bed ' + (bed + 1)
+          }
           aria-describedby={descriptionId}
         >
           <span id={descriptionId} hidden>
@@ -152,6 +192,16 @@ export function GardenScene({
                 {text}
               </button>
             ))}
+            {forest && !reduced && (
+              <button
+                className="button secondary motion-control"
+                type="button"
+                aria-pressed={paused}
+                onClick={toggleMotion}
+              >
+                Pause motion
+              </button>
+            )}
           </div>
         </div>
       )}

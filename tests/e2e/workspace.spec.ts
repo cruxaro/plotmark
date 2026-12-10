@@ -170,7 +170,9 @@ test('matures plants, prevents repeat submissions, rolls over, and browses beds'
       await section(page, 'Tasks').click()
     }
   }
-  await showGarden(page, 1)
+  await section(page, 'Garden').click()
+  await view(page, 'Browse beds').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
   await expect(
     page.getByRole('img', { name: 'Garden bed 2' }),
   ).toHaveAccessibleDescription('Calendula, sprout')
@@ -879,4 +881,274 @@ test('plots zero, missing days and decreases, and opens the selected history dat
   await view(other, 'Completed').click()
   await view(other, 'Reopen Clear the footpath').click()
   await expect(detail.getByText('0 growth steps')).toBeVisible()
+})
+
+const groveGrowth = (page: Page) =>
+  page.getByRole('meter', { name: 'Trees in this grove' })
+
+async function legacyContributions(page: Page, count: number) {
+  await page.goto('/IBM-Plex-Sans-OFL.txt')
+  await page.evaluate(
+    (total) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('plotmark', 10)
+        open.onerror = () => reject(open.error)
+        open.onupgradeneeded = () => {
+          open.result.createObjectStore('tasks', { keyPath: 'id' })
+          const ledger = open.result.createObjectStore('growth', {
+            keyPath: 'taskId',
+          })
+          for (let i = 0; i < total; i++) ledger.add({ taskId: 'removed-' + i })
+        }
+        open.onsuccess = () => {
+          open.result.close()
+          resolve()
+        }
+      }),
+    count,
+  )
+}
+
+test('grows from the old bed to the first tree, follows other tabs, and restores dated forest states', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-06T18:00:00Z'))
+  await legacyContributions(page, 17)
+  await openWorkspace(page)
+  const observer = await context.newPage()
+  await useStillGarden(observer)
+  await observer.goto('/#/garden')
+  await expect(growth(observer)).toHaveAttribute('aria-valuenow', '17')
+  const valley = observer.getByRole('img', { name: 'River valley, Grove 1' })
+
+  await page.clock.setFixedTime(new Date('2026-12-07T18:00:00Z'))
+  await add(page, 'Clear the trailhead')
+  await complete(page, 'Clear the trailhead').click()
+  await expect(valley).toHaveAccessibleDescription(/0 trees.*Swallow/)
+  await view(page, 'Undo').click()
+  await expect(growth(observer)).toHaveAttribute('aria-valuenow', '17')
+  await complete(page, 'Clear the trailhead').click()
+  await expect(groveGrowth(observer)).toHaveAttribute('aria-valuenow', '0')
+  await view(observer, 'Trailhead').click()
+  await expect(
+    observer.getByRole('img', { name: 'Trailhead clearing' }),
+  ).toBeVisible()
+  await view(observer, 'Overview').click()
+
+  await page.clock.setFixedTime(new Date('2026-12-08T18:00:00Z'))
+  await add(page, 'Check the river bend')
+  await complete(page, 'Check the river bend').click()
+  await expect(valley).toHaveAccessibleDescription(/1 tree.*Swallow/)
+  await view(page, 'Completed').click()
+  await view(page, 'Reopen Check the river bend').click()
+  await expect(valley).toHaveAccessibleDescription(/0 trees/)
+  await view(page, 'Open').click()
+  await complete(page, 'Check the river bend').click()
+  await view(page, 'Completed').click()
+  await confirmDelete(page, 'Check the river bend')
+  await observer.reload()
+  await expect(valley).toHaveAccessibleDescription(/1 tree/)
+
+  await observer.clock.setFixedTime(new Date('2026-12-10T18:00:00Z'))
+  await observer.reload()
+  await section(observer, 'Progress').click()
+  const chart = observer.getByRole('group', { name: 'Explore daily growth' })
+  const historicalDate = (date: number, count: number) =>
+    chart.getByRole('button', {
+      name: new RegExp(`Dec ${date}, 2026, ${count} growth steps`),
+    })
+  for (const [date, count] of [
+    [6, 17],
+    [7, 18],
+    [9, 19],
+  ]) {
+    await historicalDate(date, count).focus()
+    await observer.getByRole('link', { name: 'View in Garden' }).click()
+    if (count === 17)
+      await expect(growth(observer)).toHaveAttribute('aria-valuenow', '17')
+    else
+      await expect(groveGrowth(observer)).toHaveAttribute(
+        'aria-valuenow',
+        String(count - 18),
+      )
+    await expect(
+      observer.getByRole('group', { name: 'Garden history' }).locator('time'),
+    ).toHaveAttribute('datetime', `2026-12-0${date}`)
+    await view(observer, 'Return to live').click()
+    await expect(valley).toHaveAccessibleDescription(/1 tree/)
+    await section(observer, 'Progress').click()
+  }
+})
+
+test('recalculates wildlife and new groves, keeps watering optional, and navigates the still view by keyboard', async ({
+  page,
+}) => {
+  await useStillGarden(page)
+  await page.clock.setFixedTime(new Date('2026-12-08T18:00:00Z'))
+  await legacyContributions(page, 23)
+  await page.goto('/#/garden')
+  const valley = page.getByRole('img', { name: 'River valley, Grove 1' })
+  await expect(valley).toHaveAccessibleDescription(/5 trees.*Swallow/)
+  await expect(valley).not.toHaveAccessibleDescription(/Butterflies/)
+
+  await section(page, 'Tasks').click()
+  await page.clock.setFixedTime(new Date('2026-12-09T18:00:00Z'))
+  await add(page, 'Look for butterflies')
+  await complete(page, 'Look for butterflies').click()
+  await section(page, 'Garden').click()
+  await expect(valley).toHaveAccessibleDescription(/6 trees.*Butterflies/)
+  await expect(
+    page
+      .getByRole('region', { name: 'Garden' })
+      .getByText(/Butterflies arrived/),
+  ).toBeVisible()
+  await page.locator('.forest-guide summary').press('Enter')
+  await view(page, 'Visit Butterflies, Grove 1').press('Enter')
+  await expect(page.locator('.forest-place')).toBeFocused()
+  await expect(page.locator('.forest-place')).toHaveText('Butterflies')
+  await view(page, 'Water new growth').click()
+  await expect(view(page, 'Water new growth')).toBeDisabled()
+  await expect(valley).toHaveAccessibleDescription(/6 trees.*Butterflies/)
+  await section(page, 'Tasks').click()
+  await view(page, 'Completed').click()
+  await view(page, 'Reopen Look for butterflies').click()
+  await section(page, 'Garden').click()
+  await expect(valley).toHaveAccessibleDescription(/5 trees.*Swallow/)
+  await expect(valley).not.toHaveAccessibleDescription(/Butterflies/)
+
+  await section(page, 'Tasks').click()
+  await view(page, 'Open').click()
+  await complete(page, 'Look for butterflies').click()
+  await page.clock.setFixedTime(new Date('2026-12-10T18:00:00Z'))
+  for (let count = 25; count <= 43; count++) {
+    const title = 'River walk ' + count
+    await add(page, title)
+    await complete(page, title).click()
+    await expect(complete(page, title)).toHaveCount(0)
+  }
+  await section(page, 'Garden').click()
+  const next = view(page, 'Next grove')
+  if (await next.isEnabled()) await next.click()
+  const upper = page.getByRole('img', { name: 'River valley, Grove 2' })
+  await expect(upper).toHaveAccessibleDescription(/1 tree/)
+  await view(page, 'Previous grove').click()
+  await expect(valley).toHaveAccessibleDescription(
+    /24 trees.*Rabbit, Heron, Deer/,
+  )
+  await view(page, 'Next grove').click()
+  await section(page, 'Tasks').click()
+  await view(page, 'Completed').click()
+  await page.clock.setFixedTime(new Date('2026-12-11T18:00:00Z'))
+  await view(page, 'Reopen River walk 43').click()
+  await view(page, 'Reopen River walk 42').click()
+  await section(page, 'Garden').click()
+  await expect(valley).toHaveAccessibleDescription(/23 trees.*Heron/)
+  await expect(valley).not.toHaveAccessibleDescription(/Deer/)
+  await expect(next).toHaveCount(0)
+  await page.reload()
+  await section(page, 'Progress').click()
+  await page
+    .getByRole('button', { name: /Dec 10, 2026, 43 growth steps/ })
+    .focus()
+  await page.getByRole('link', { name: 'View in Garden' }).click()
+  await expect(upper).toHaveAccessibleDescription(/1 tree/)
+  await view(page, 'Previous grove').click()
+  await expect(valley).toHaveAccessibleDescription(/24 trees.*Deer/)
+  await view(page, 'Return to live').click()
+  await expect(valley).toHaveAccessibleDescription(/23 trees.*Heron/)
+})
+
+test('keeps a large saved forest navigable at 320 px and respects reduced motion', async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await legacyContributions(page, 2425)
+  await page.goto('/#/garden')
+  const valley = page.getByRole('img', { name: 'River valley, Grove 1' })
+  await expect(valley).toHaveAccessibleDescription(/24 trees.*Deer/)
+  await expect(page.getByRole('button', { name: 'Pause motion' })).toHaveCount(
+    0,
+  )
+  const canvas = page.locator('.garden-canvas canvas')
+  if (browserName === 'chromium') {
+    const rotate = view(page, 'Rotate right')
+    await expect(rotate).toBeVisible()
+    const initial = await canvas.screenshot()
+    await rotate.press('Enter')
+    const turned = await canvas.screenshot()
+    expect(turned.equals(initial)).toBe(false)
+    await view(page, 'Reset view').press('Enter')
+    expect((await canvas.screenshot()).equals(turned)).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem('plotmark.forest-visited')),
+      )
+      .toBe('1')
+  }
+  await page.getByText('Jump to a grove', { exact: true }).click()
+  await page.getByLabel('Grove number').fill('101')
+  await view(page, 'Go').click()
+  await expect(
+    page.getByRole('img', { name: 'River valley, Grove 101' }),
+  ).toHaveAccessibleDescription(/7 trees/)
+  await view(page, 'Trailhead').click()
+  await expect(
+    page.getByRole('img', { name: 'Trailhead clearing' }),
+  ).toBeVisible()
+  await view(page, 'Browse beds').click()
+  await expect(growth(page)).toBeVisible()
+  await view(page, 'Previous bed').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '18')
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await section(page, 'Tasks').click()
+  await expect(canvas).toHaveCount(0)
+})
+
+test('reveals the valley once and lets the viewer pause wildlife motion', async ({
+  page,
+  browserName,
+}) => {
+  await legacyContributions(page, 42)
+  await page.goto('/#/garden')
+  const canvas = page.locator('.garden-canvas canvas')
+  await expect(
+    page.getByRole('img', { name: 'River valley, Grove 1' }),
+  ).toBeVisible()
+  const pause = view(page, 'Pause motion')
+  await expect(pause.or(page.locator('.garden-fallback'))).toBeVisible()
+  if (await page.locator('.garden-fallback').isVisible()) {
+    expect(browserName).toBe('webkit')
+    return
+  }
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('plotmark.forest-visited')),
+    )
+    .toBe('1')
+  await view(page, 'Reset view').click()
+  await pause.press('Enter')
+  await expect(pause).toHaveAttribute('aria-pressed', 'true')
+  const paused = await canvas.screenshot()
+  await expect
+    .poll(async () => (await canvas.screenshot()).equals(paused))
+    .toBe(true)
+
+  await page.reload()
+  await expect(pause).toHaveAttribute('aria-pressed', 'true')
+  await pause.press('Enter')
+  await expect(pause).toHaveAttribute('aria-pressed', 'false')
+  const running = await canvas.screenshot()
+  await expect
+    .poll(async () => (await canvas.screenshot()).equals(running))
+    .toBe(false)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(pause).toHaveCount(0)
 })

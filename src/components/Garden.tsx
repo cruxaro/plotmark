@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   bedCount,
   bedGrowth,
@@ -10,10 +10,24 @@ import {
   type Variety,
   type WateringRange,
 } from '../garden'
+import {
+  forestArrival,
+  forestWildlife,
+  groveCount,
+  groveTreeCount,
+  groveTrees,
+  TREES_PER_GROVE,
+  type Point,
+  type Resident,
+} from '../forest'
+import { forestPreference, saveForestPreference } from '../forest-preferences'
 import { useGarden, useWrite } from '../hooks'
 import { db } from '../storage'
 import { formatDate } from '../tasks'
 import { GardenScene } from './GardenScene'
+import { ForestGuide } from './ForestGuide'
+import { ForestStill } from './ForestStill'
+import type { ForestView } from './garden-renderer'
 import { Icon } from './Icon'
 
 const palettes: Record<Variety, [string, string]> = {
@@ -207,6 +221,11 @@ const historyDate = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'medium',
 })
 
+type Place =
+  | { kind: 'beds' }
+  | { kind: 'clearing' }
+  | { kind: 'grove'; index: number; resident?: Resident; point?: Point }
+
 export function Garden({
   initialRevision,
   initialDate,
@@ -217,14 +236,52 @@ export function Garden({
   const [revision, setRevision] = useState(initialRevision)
   const [asOfDate, setAsOfDate] = useState(initialDate)
   const [selectedBed, selectBed] = useState<number | null>(null)
+  const [place, setPlace] = useState<Place | null>(null)
+  const [firstValley] = useState(
+    () => initialRevision === null && !forestPreference('visited'),
+  )
+  const [paused, setPaused] = useState(() => forestPreference('paused'))
   const [reveal, setReveal] = useState<WateringRange | null>(null)
   const [waterMessage, setWaterMessage] = useState('')
   const historyLabel = useRef<HTMLParagraphElement>(null)
+  const sceneLabel = useRef<HTMLParagraphElement>(null)
   const { snapshot, retry } = useGarden(revision)
   const { pending, error, write } = useWrite()
   const data = snapshot.data
   const record = data?.record
   const count = record?.count ?? data?.count
+  const growthCount = count ?? 0
+  const groves = groveCount(growthCount)
+  const isClearing = place?.kind === 'clearing'
+  const defaultGrove = firstValley && revision === null ? 0 : groves - 1
+  const activePlace =
+    place?.kind === 'grove' && place.index < groves ? place : null
+  const grove = isClearing
+    ? 0
+    : (activePlace?.index ?? Math.max(0, defaultGrove))
+  const wildlife = grove === 0 ? forestWildlife(growthCount) : []
+  const resident = activePlace?.resident
+  const destination = activePlace?.point
+  const present =
+    resident &&
+    (wildlife.some((animal) => animal === resident) ||
+      groveTrees(growthCount, grove).some(
+        (tree) => tree.x === destination?.x && tree.z === destination?.z,
+      ))
+  const point = present ? (destination ?? null) : null
+  const showForest = groves > 0 && place?.kind !== 'beds'
+  const forest = useMemo<ForestView | null>(
+    () =>
+      showForest
+        ? { grove, count: growthCount, close: isClearing, focus: point }
+        : null,
+    [showForest, grove, growthCount, isClearing, point],
+  )
+  const treeCount = groveTreeCount(growthCount, grove)
+  const treesLabel = `${treeCount} ${treeCount === 1 ? 'tree' : 'trees'}`
+  const residentNote = wildlife.length
+    ? wildlife.join(', ')
+    : 'No wildlife in this grove'
   const recent = data ? Math.max(0, data.count - data.wateredCount) : 0
   const switching = data?.revision !== revision
   const canWater =
@@ -233,13 +290,13 @@ export function Garden({
     !switching &&
     recent > 0 &&
     !pending
-  const beds = bedCount(count ?? 0)
+  const beds = bedCount(growthCount)
   const bed = Math.min(selectedBed ?? beds - 1, beds - 1)
-  const growth = bedGrowth(count ?? 0, bed)
+  const growth = bedGrowth(growthCount, bed)
   const plants = Array.from({ length: PLANTS_PER_BED }, (_, slot) =>
     planting(bed, slot, growth),
   )
-  const description =
+  const bedDescription =
     plants
       .flatMap(({ stage, variety }) =>
         stage ? [variety + ', ' + stages[stage - 1].toLowerCase()] : [],
@@ -257,10 +314,31 @@ export function Garden({
     selectBed(bed)
   }
 
+  function visit(view: Place | null, focus = false) {
+    setPlace(view)
+    setReveal(null)
+    if (focus) {
+      requestAnimationFrame(() => sceneLabel.current?.focus())
+    }
+  }
+
+  function jumpToGrove(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const value = Number(new FormData(event.currentTarget).get('grove'))
+    if (Number.isInteger(value) && value >= 1 && value <= groves)
+      visit({ kind: 'grove', index: value - 1 })
+  }
+
+  function toggleMotion() {
+    saveForestPreference('paused', !paused)
+    setPaused(!paused)
+  }
+
   function viewHistory(id?: number) {
     if (switching || snapshot.status !== 'ready') return
     setRevision(id ?? null)
     setAsOfDate(null)
+    setPlace(null)
     selectBed(null)
     setReveal(null)
     setWaterMessage('')
@@ -271,8 +349,13 @@ export function Garden({
     void write(async () => {
       const range = await db.waterNewGrowth()
       if (!range) return
-      selectBed(null)
       setReveal(range)
+      if (forest) {
+        setPlace({ kind: 'grove', index: groveCount(range.to) - 1 })
+        setWaterMessage(forestArrival(range.from, range.to))
+        return
+      }
+      selectBed(null)
       const steps = range.to - range.from
       const affectedBeds =
         bedCount(range.to) - Math.floor(range.from / GROWTH_PER_BED)
@@ -310,54 +393,196 @@ export function Garden({
             <GardenScene
               bed={bed}
               growth={growth}
-              description={description}
+              description={
+                forest
+                  ? `Grove ${grove + 1}. ${treesLabel}. ${residentNote}.`
+                  : bedDescription
+              }
+              forest={forest}
+              introduce={
+                !switching &&
+                revision === null &&
+                !record &&
+                !place &&
+                grove === 0
+              }
+              paused={paused}
+              toggleMotion={toggleMotion}
               reveal={
-                !record && reveal?.to === data.count && bed === beds - 1
+                !record &&
+                reveal?.to === data.count &&
+                (forest || bed === beds - 1)
                   ? reveal
                   : null
               }
             >
-              <BedArt bed={bed} growth={growth} />
+              {forest ? (
+                <ForestStill view={forest} />
+              ) : (
+                <BedArt bed={bed} growth={growth} />
+              )}
             </GardenScene>
             <div className="garden-tools">
-              <div className="bed-details">
-                <div className="bed-name">
-                  <strong>Bed {String(bed + 1).padStart(2, '0')}</strong>
-                  <span>
-                    {growth} / {GROWTH_PER_BED} growth
-                  </span>
-                </div>
-                <div
-                  className="bed-navigation"
-                  aria-label="Browse garden beds"
-                  role="group"
-                >
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="Previous bed"
-                    aria-disabled={bed === 0}
-                    onClick={() => bed > 0 && viewBed(bed - 1)}
+              {forest ? (
+                <div className="forest-explore">
+                  <div className="forest-caption">
+                    <p className="forest-place" ref={sceneLabel} tabIndex={-1}>
+                      {(point ? resident : null) ??
+                        (isClearing
+                          ? 'Trailhead clearing'
+                          : groves === 1 && treeCount === 0
+                            ? 'River valley'
+                            : `Grove ${grove + 1}`)}
+                    </p>
+                    <p>
+                      {treesLabel} · {residentNote}
+                    </p>
+                  </div>
+                  <div
+                    className="forest-places"
+                    aria-label="Explore the forest"
+                    role="group"
                   >
-                    <Icon name="left" />
-                  </button>
-                  <span>
-                    {bed + 1} / {beds}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="Next bed"
-                    aria-disabled={bed === beds - 1}
-                    onClick={() =>
-                      bed < beds - 1 &&
-                      viewBed(bed + 1 === beds - 1 ? null : bed + 1)
-                    }
-                  >
-                    <Icon name="right" />
-                  </button>
+                    <button
+                      className="button secondary"
+                      type="button"
+                      aria-pressed={isClearing}
+                      onClick={() =>
+                        visit(
+                          isClearing
+                            ? { kind: 'grove', index: 0 }
+                            : { kind: 'clearing' },
+                        )
+                      }
+                    >
+                      Trailhead
+                    </button>
+                    {(isClearing || point) && (
+                      <button
+                        className="text-button"
+                        type="button"
+                        onClick={() =>
+                          visit({ kind: 'grove', index: grove }, true)
+                        }
+                      >
+                        Overview
+                      </button>
+                    )}
+                    {groves > 1 && (
+                      <div
+                        className="bed-navigation"
+                        role="group"
+                        aria-label="Browse groves"
+                      >
+                        <button
+                          className="icon-button"
+                          type="button"
+                          aria-label="Previous grove"
+                          aria-disabled={grove === 0}
+                          onClick={() =>
+                            grove > 0 &&
+                            visit({ kind: 'grove', index: grove - 1 })
+                          }
+                        >
+                          <Icon name="left" />
+                        </button>
+                        <span aria-live="polite">
+                          {grove + 1} / {groves}
+                        </span>
+                        <button
+                          className="icon-button"
+                          type="button"
+                          aria-label="Next grove"
+                          aria-disabled={grove === groves - 1}
+                          onClick={() =>
+                            grove < groves - 1 &&
+                            visit({ kind: 'grove', index: grove + 1 })
+                          }
+                        >
+                          <Icon name="right" />
+                        </button>
+                      </div>
+                    )}
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={() => visit({ kind: 'beds' }, true)}
+                    >
+                      Browse beds
+                    </button>
+                  </div>
+                  {groves > 3 && (
+                    <details className="grove-jump">
+                      <summary>Jump to a grove</summary>
+                      <form onSubmit={jumpToGrove}>
+                        <label htmlFor="grove-number">Grove number</label>
+                        <input
+                          id="grove-number"
+                          name="grove"
+                          type="number"
+                          min="1"
+                          max={groves}
+                          placeholder={String(grove + 1)}
+                          required
+                        />
+                        <button className="button secondary" type="submit">
+                          Go
+                        </button>
+                      </form>
+                    </details>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <div className="bed-details">
+                  <div className="bed-name">
+                    <p className="bed-title" ref={sceneLabel} tabIndex={-1}>
+                      <strong>Bed {String(bed + 1).padStart(2, '0')}</strong>
+                    </p>
+                    <span>
+                      {growth} / {GROWTH_PER_BED} growth
+                    </span>
+                  </div>
+                  <div
+                    className="bed-navigation"
+                    aria-label="Browse garden beds"
+                    role="group"
+                  >
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Previous bed"
+                      aria-disabled={bed === 0}
+                      onClick={() => bed > 0 && viewBed(bed - 1)}
+                    >
+                      <Icon name="left" />
+                    </button>
+                    <span>
+                      {bed + 1} / {beds}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Next bed"
+                      aria-disabled={bed === beds - 1}
+                      onClick={() =>
+                        bed < beds - 1 &&
+                        viewBed(bed + 1 === beds - 1 ? null : bed + 1)
+                      }
+                    >
+                      <Icon name="right" />
+                    </button>
+                  </div>
+                  {groves > 0 && (
+                    <button
+                      className="text-button bed-return"
+                      type="button"
+                      onClick={() => visit(null, true)}
+                    >
+                      Back to forest
+                    </button>
+                  )}
+                </div>
+              )}
               {!record && (
                 <div className="garden-watering">
                   <button
@@ -371,8 +596,9 @@ export function Garden({
                   <div aria-live="polite" aria-atomic="true">
                     {recent > 0 ? (
                       <p>
-                        {recent} new{' '}
-                        {recent === 1 ? 'growth step' : 'growth steps'}
+                        {forest
+                          ? forestArrival(data.wateredCount, data.count)
+                          : `${recent} new ${recent === 1 ? 'growth step' : 'growth steps'}`}
                       </p>
                     ) : (
                       <p>{waterMessage || 'No new growth'}</p>
@@ -386,37 +612,55 @@ export function Garden({
                 </p>
               )}
             </div>
-            <div
-              className="growth-meter"
-              role="meter"
-              aria-label="Growth in this bed"
-              aria-valuenow={growth}
-              aria-valuemin={0}
-              aria-valuemax={GROWTH_PER_BED}
-            >
-              {plants.map(({ stage, variety }) => (
-                <span key={variety} data-stage={stage} />
-              ))}
-            </div>
-            <div
-              className="garden-legend"
-              aria-label="Plant stages"
-              role="group"
-            >
-              {stages.map((stage, index) => (
-                <span key={stage}>
-                  <svg
-                    width="22"
-                    height="23"
-                    viewBox="-26 -54 52 57"
-                    aria-hidden="true"
-                  >
-                    <Plant stage={(index + 1) as Stage} variety="Basil" />
-                  </svg>
-                  {stage}
-                </span>
-              ))}
-            </div>
+            {forest ? (
+              <div
+                className="grove-meter"
+                role="meter"
+                aria-label="Trees in this grove"
+                aria-valuenow={treeCount}
+                aria-valuemin={0}
+                aria-valuemax={TREES_PER_GROVE}
+                aria-valuetext={treesLabel}
+              >
+                {Array.from({ length: TREES_PER_GROVE }, (_, index) => (
+                  <span key={index} data-earned={index < treeCount} />
+                ))}
+              </div>
+            ) : (
+              <>
+                <div
+                  className="growth-meter"
+                  role="meter"
+                  aria-label="Growth in this bed"
+                  aria-valuenow={growth}
+                  aria-valuemin={0}
+                  aria-valuemax={GROWTH_PER_BED}
+                >
+                  {plants.map(({ stage, variety }) => (
+                    <span key={variety} data-stage={stage} />
+                  ))}
+                </div>
+                <div
+                  className="garden-legend"
+                  aria-label="Plant stages"
+                  role="group"
+                >
+                  {stages.map((stage, index) => (
+                    <span key={stage}>
+                      <svg
+                        width="22"
+                        height="23"
+                        viewBox="-26 -54 52 57"
+                        aria-hidden="true"
+                      >
+                        <Plant stage={(index + 1) as Stage} variety="Basil" />
+                      </svg>
+                      {stage}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
             <div className="garden-meta">
               <div
                 className="garden-history"
@@ -500,6 +744,15 @@ export function Garden({
                 {count === 1 ? 'contribution' : 'contributions'}
               </p>
             </div>
+            {forest && (
+              <ForestGuide
+                count={growthCount}
+                grove={grove}
+                onVisit={(index, resident, point) =>
+                  visit({ kind: 'grove', index, resident, point }, true)
+                }
+              />
+            )}
           </>
         )}
       </div>
