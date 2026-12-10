@@ -27,12 +27,12 @@ Playwright serves the production build and runs desktop and phone-sized checks i
 
 ## Garden and storage
 
-Open Garden from the header to view the plot in 3D. Drag to turn the bed or use the camera buttons. A still illustration shows the same plants when WebGL 2 is unavailable.
+Open Garden to view the plot in 3D. Drag to rotate, pinch to zoom, or use the camera buttons. A still illustration shows the same plants when WebGL 2 is unavailable. **Water new growth** plays one optional reveal for the batch of growth already earned. The history arrows browse recorded states, and **Return to live** opens the current plot.
 
 A garden starts with a bare six-plant bed. Three contributions grow each plant from a sprout to a young plant to a mature plant. The next contribution plants a new sprout. After 18 contributions, the following one starts a new bed. The app renders one bed at a time, and you can browse earlier beds.
 
-Dexie stores tasks and a completion ledger in the `plotmark` IndexedDB database for the app’s origin and current browser profile. Completing or reopening a task changes its state and its ledger entry in one transaction. The task ID is the ledger’s primary key, so concurrent completions cannot earn duplicate growth and an aborted write changes neither record. Reopening removes the contribution. Completing the task again restores it. Deleting a completed task removes its title, due date, and timestamps and retains its task ID in the ledger to preserve the growth. Deleting an open task leaves the count unchanged.
+Dexie stores tasks and a completion ledger in the `plotmark` IndexedDB database for the app’s address and browser profile. Completing or reopening a task updates its state, the ledger, and garden history in one transaction. A task can contribute once, including across tabs. Reopening removes its contribution. Deleting a completed task keeps only its ID in the ledger to preserve its growth.
 
-The task list and garden count come from the same committed read transaction. Dexie observes changes across tabs. Due dates are stored as local calendar dates. Clearing this site’s data removes tasks and garden history. The app runs without an account or server-side storage.
+When an earlier database upgrades, its current growth becomes the starting state. History records timestamps and garden totals from that point forward. Due dates are stored as local calendar dates. Plotmark runs without an account or server-side task storage. Clearing this site’s data removes tasks and garden history.
 
 Font licenses are included for [IBM Plex Sans](public/IBM-Plex-Sans-OFL.txt) and [IBM Plex Mono](public/IBM-Plex-Mono-OFL.txt).

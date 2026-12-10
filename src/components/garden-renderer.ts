@@ -27,6 +27,7 @@ const palette: Record<Variety, [number, number, number]> = {
   Fern: [0x456c48, 0x72935b, 0x9eba76],
   Chamomile: [0x5a774b, 0x92a461, 0xfff4cc],
 }
+const bedMoss = [0x8c955e, 0x768d64, 0xa19a59, 0x839271]
 
 export type CameraAction = 'left' | 'right' | 'closer' | 'farther' | 'reset'
 
@@ -68,6 +69,11 @@ export function mountGardenScene(
     transparent: true,
     depthWrite: false,
   })
+  const waterMaterial = new MeshBasicMaterial({
+    color: 0x76aaa0,
+    transparent: true,
+    depthWrite: false,
+  })
 
   function surface(color: number) {
     const cached = materials.get(color)
@@ -100,7 +106,8 @@ export function mountGardenScene(
 
   const bed = new Group()
   const plants = new Group()
-  scene.add(bed, plants)
+  const water = new Group()
+  scene.add(bed, plants, water)
 
   // The three layers read as timber, sod, and soil from every camera angle.
   for (let layer = 0; layer < 3; layer++) {
@@ -115,7 +122,7 @@ export function mountGardenScene(
   }
   piece(bed, box, 0x806044, [0, -0.44, 0], [5.15, 0.29, 3.82])
   piece(bed, box, 0xb58a60, [0, -0.29, 0], [5.22, 0.13, 3.89])
-  piece(bed, box, 0x91945d, [0, -0.19, 0], [5.13, 0.12, 3.8])
+  const sod = piece(bed, box, bedMoss[0], [0, -0.19, 0], [5.13, 0.12, 3.8])
   piece(bed, box, 0x684c37, [0, -0.12, 0], [4.52, 0.18, 3.24])
 
   for (const side of [-1, 1]) {
@@ -155,6 +162,23 @@ export function mountGardenScene(
     )
   }
 
+  for (const [x, z] of [
+    [-2.47, -1.81],
+    [2.49, 1.76],
+    [-2.49, 1.48],
+    [1.98, -1.83],
+  ]) {
+    for (let blade = -1; blade <= 1; blade++) {
+      piece(
+        bed,
+        leaf,
+        blade === 0 ? 0x788e52 : 0x9f9d60,
+        [x + blade * 0.047, -0.11 + (1 - Math.abs(blade)) * 0.02, z],
+        [0.022, 0.075, 0.026],
+      ).rotation.z = blade * -0.43
+    }
+  }
+
   const spots = [
     [-1.38, -0.75],
     [0, -0.75],
@@ -177,8 +201,8 @@ export function mountGardenScene(
     plantGroup.rotation.y = rotation
     plants.add(plantGroup)
     const height =
-      [0.36, 0.72, 1.07][stage - 1] * (variety === 'Oats' ? 1.25 : 1)
-    const spread = [0.16, 0.23, 0.28][stage - 1]
+      [0.46, 0.72, 1.07][stage - 1] * (variety === 'Oats' ? 1.25 : 1)
+    const spread = [0.2, 0.24, 0.28][stage - 1]
     const flower = ['Calendula', 'Nasturtium', 'Chamomile'].includes(variety)
     piece(
       plantGroup,
@@ -213,14 +237,16 @@ export function mountGardenScene(
 
     if (stage < 3) return
     if (flower) {
-      for (let petal = 0; petal < 6; petal++) {
-        const angle = (petal * Math.PI) / 3
+      const petalCount =
+        variety === 'Chamomile' ? 8 : variety === 'Nasturtium' ? 5 : 7
+      for (let petal = 0; petal < petalCount; petal++) {
+        const angle = (petal * Math.PI * 2) / petalCount
         piece(
           plantGroup,
           leaf,
           accent,
           [Math.cos(angle) * 0.107, height - 0.023, Math.sin(angle) * 0.107],
-          [0.117, 0.043, 0.066],
+          [0.117, 0.043, variety === 'Nasturtium' ? 0.088 : 0.052],
         ).rotation.y = -angle
       }
       piece(
@@ -230,6 +256,54 @@ export function mountGardenScene(
         [0, height, 0],
         [0.078, 0.049, 0.078],
       )
+    } else if (variety === 'Fern') {
+      for (const angle of [0, 2.1, 4.2]) {
+        const frond = new Group()
+        frond.rotation.y = angle
+        plantGroup.add(frond)
+        piece(
+          frond,
+          stem,
+          green,
+          [0.12, 0.62, 0],
+          [0.016, 0.55, 0.016],
+        ).rotation.z = -0.57
+        for (let step = 0; step < 4; step++) {
+          const width = 0.14 - step * 0.024
+          for (const side of [-1, 1]) {
+            piece(
+              frond,
+              leaf,
+              step % 2 ? light : accent,
+              [0.079 + step * 0.071, 0.52 + step * 0.102, side * width * 0.67],
+              [0.053, 0.018, width],
+            ).rotation.y = side * 0.42
+          }
+        }
+      }
+    } else if (variety === 'Oats') {
+      for (const side of [-1, 1]) {
+        piece(
+          plantGroup,
+          stem,
+          green,
+          [side * 0.12, 0.73, 0],
+          [0.012, 0.98, 0.012],
+        ).rotation.z = side * -0.24
+        for (let seed = 0; seed < 3; seed++) {
+          piece(
+            plantGroup,
+            leaf,
+            accent,
+            [
+              side * (0.2 + seed * 0.032),
+              1.02 + seed * 0.105,
+              seed % 2 ? -0.048 : 0.048,
+            ],
+            [0.04, 0.094, 0.042],
+          ).rotation.z = side * 0.37
+        }
+      }
     } else {
       piece(
         plantGroup,
@@ -254,6 +328,58 @@ export function mountGardenScene(
 
   function draw() {
     renderer.render(scene, camera)
+  }
+
+  let revealFrame: number | null = null
+  let revealedPlants: typeof plants.children = []
+
+  function clearReveal() {
+    if (revealFrame === null) return false
+    cancelAnimationFrame(revealFrame)
+    revealFrame = null
+    for (const plant of revealedPlants) plant.scale.setScalar(1)
+    revealedPlants = []
+    water.clear()
+    return true
+  }
+
+  function revealGrowth(index: number, from: number, to: number) {
+    clearReveal()
+    revealedPlants = plants.children.filter(
+      (_, slot) =>
+        planting(index, slot, to).stage > planting(index, slot, from).stage,
+    )
+    if (!revealedPlants.length) return
+
+    const drops = revealedPlants.flatMap(({ position }) =>
+      [-1, 0, 1].map((side) => ({
+        mesh: piece(
+          water,
+          stone,
+          waterMaterial,
+          [position.x + side * 0.17, 0, position.z + side * 0.06],
+          [0.035, 0.084, 0.035],
+        ),
+        height: 1.1 + (1 - Math.abs(side)) * 0.24,
+      })),
+    )
+    const start = performance.now()
+    function animate(now: number) {
+      const progress = Math.min((now - start) / 620, 1)
+      if (progress === 1) {
+        clearReveal()
+        draw()
+        return
+      }
+      const size = 1 - 0.25 * (1 - progress) ** 2
+      for (const plant of revealedPlants) plant.scale.setScalar(size)
+      for (const { mesh, height } of drops)
+        mesh.position.y = height - progress * (height - 0.05)
+      waterMaterial.opacity = Math.sin(progress * Math.PI) * 0.86
+      draw()
+      revealFrame = requestAnimationFrame(animate)
+    }
+    revealFrame = requestAnimationFrame(animate)
   }
 
   function resize() {
@@ -287,13 +413,19 @@ export function mountGardenScene(
 
   return {
     setBed(index: number, growth: number) {
+      clearReveal()
       plants.clear()
+      sod.material = surface(bedMoss[index % bedMoss.length])
       for (let slot = 0; slot < PLANTS_PER_BED; slot++) {
         const { variety, stage } = planting(index, slot, growth)
         const [x, z] = spots[slot]
         if (stage) plant(variety, stage, x, z, slot * 1.1 + index * 0.4)
       }
       draw()
+    },
+    revealGrowth,
+    stopReveal() {
+      if (clearReveal()) draw()
     },
     moveCamera(action: CameraAction) {
       if (action === 'reset') resetCamera()
@@ -317,6 +449,7 @@ export function mountGardenScene(
       draw()
     },
     dispose() {
+      clearReveal()
       observer.disconnect()
       canvas.removeEventListener('webglcontextlost', onContextLost)
       controls.removeEventListener('change', draw)
@@ -325,6 +458,7 @@ export function mountGardenScene(
         geometry.dispose()
       for (const material of materials.values()) material.dispose()
       shadow.dispose()
+      waterMaterial.dispose()
       renderer.dispose()
       if (!context.isContextLost()) renderer.forceContextLoss()
       canvas.remove()

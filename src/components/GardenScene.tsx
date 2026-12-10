@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { bedGrowth, type WateringRange } from '../garden'
 import type { CameraAction, mountGardenScene } from './garden-renderer'
 
 const actions: [CameraAction, string, string][] = [
@@ -22,15 +23,18 @@ export function GardenScene({
   bed,
   growth,
   description,
+  reveal,
   children,
 }: {
   bed: number
   growth: number
   description: string
+  reveal: WateringRange | null
   children: ReactNode
 }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene | null>(null)
+  const played = useRef<WateringRange | null>(null)
   const descriptionId = useId()
   const [state, setState] = useState<'loading' | 'ready' | 'fallback'>(
     'loading',
@@ -60,7 +64,10 @@ export function GardenScene({
         setState('ready')
       })
       .catch(() => {
-        if (!cancelled) setState('fallback')
+        if (cancelled) return
+        scene.current?.dispose()
+        scene.current = null
+        setState('fallback')
       })
     return () => {
       cancelled = true
@@ -72,6 +79,33 @@ export function GardenScene({
   useEffect(() => {
     scene.current?.setBed(bed, growth)
   }, [bed, growth])
+
+  useEffect(() => {
+    const controller = scene.current
+    if (
+      !controller ||
+      !reveal ||
+      state !== 'ready' ||
+      played.current === reveal
+    )
+      return
+    played.current = reveal
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (motion.matches) return
+    controller.revealGrowth(
+      bed,
+      bedGrowth(reveal.from, bed),
+      bedGrowth(reveal.to, bed),
+    )
+    function stopIfReduced(event: MediaQueryListEvent) {
+      if (event.matches) controller?.stopReveal()
+    }
+    motion.addEventListener('change', stopIfReduced)
+    return () => {
+      motion.removeEventListener('change', stopIfReduced)
+      controller.stopReveal()
+    }
+  }, [bed, reveal, state])
 
   return (
     <>
@@ -89,6 +123,12 @@ export function GardenScene({
           {state !== 'ready' && (
             <div className="garden-still" aria-hidden="true">
               {children}
+              {reveal && (
+                <span
+                  className="still-watering"
+                  key={`${reveal.from}-${reveal.to}`}
+                />
+              )}
             </div>
           )}
         </div>

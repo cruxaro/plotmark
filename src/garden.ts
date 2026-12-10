@@ -10,6 +10,7 @@ export const stages = ['Sprout', 'Young', 'Mature'] as const
 
 export type Stage = 0 | 1 | 2 | 3
 export type Variety = (typeof varieties)[number]
+export type WateringRange = { from: number; to: number }
 
 export const PLANTS_PER_BED = 6
 export const GROWTH_PER_PLANT = stages.length

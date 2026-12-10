@@ -24,7 +24,6 @@ export function App() {
   const [page, setPage] = useState(currentPage)
   const previousPage = useRef(page)
   const [view, setView] = useState<TaskView>('Open')
-  const [selectedBed, selectBed] = useState<number | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [dialog, setDialog] = useState<DialogAction | null>(null)
   const tasksHeading = useRef<HTMLHeadingElement>(null)
@@ -70,7 +69,6 @@ export function App() {
     void write(async () => {
       const result = await db.completeTask(task.id)
       if (!result) return
-      selectBed(null)
       setFeedback({
         message: completionMessage(result.count),
         undo: { id: task.id, token: result.token },
@@ -242,13 +240,7 @@ export function App() {
                 Garden
               </h1>
             </header>
-            <Garden
-              count={workspace.data?.count}
-              opening={workspace.status === 'opening'}
-              selectedBed={selectedBed}
-              selectBed={selectBed}
-              retry={retry}
-            />
+            <Garden />
           </>
         )}
         <footer className="mobile-local">

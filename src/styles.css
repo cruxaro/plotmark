@@ -120,10 +120,15 @@ svg {
   border-radius: 4px;
   text-decoration: none;
 }
-.primary-nav a:hover,
 .primary-nav a[aria-current='page'] {
   background: var(--wash);
   color: var(--moss-dark);
+}
+@media (hover: hover) {
+  .primary-nav a:hover {
+    background: var(--wash);
+    color: var(--moss-dark);
+  }
 }
 .workspace {
   max-width: 900px;
@@ -584,6 +589,54 @@ input:hover {
 .garden-body {
   padding: 0 19px 16px;
 }
+.garden-history,
+.garden-watering {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+.garden-history p {
+  display: grid;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.garden-history time {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.history-label {
+  color: var(--muted);
+  font-size: 11px;
+}
+.history-actions {
+  display: flex;
+  gap: 4px;
+}
+.history-actions .icon-button {
+  border-color: var(--border);
+}
+.history-actions .icon-button[aria-disabled='true'] {
+  color: #737c6d;
+}
+.history-actions .text-button,
+.garden-watering button {
+  font-size: 13px;
+}
+.garden-watering {
+  justify-content: flex-start;
+}
+.garden-watering p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.watering-error {
+  margin-bottom: 12px;
+}
 .bed-stage {
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -625,6 +678,32 @@ input:hover {
   max-width: 560px;
   max-height: 100%;
 }
+.still-watering {
+  position: absolute;
+  inset: 28% 20%;
+  border: 2px solid #77a39a;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .still-watering {
+    animation: garden-ripple 620ms ease-out both;
+  }
+  @keyframes garden-ripple {
+    0% {
+      opacity: 0;
+      transform: scale(0.82);
+    }
+    35% {
+      opacity: 0.55;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.12);
+    }
+  }
+}
 .garden-view-controls {
   display: flex;
   flex-wrap: wrap;
@@ -648,6 +727,9 @@ input:hover {
 }
 .camera-controls .icon-button {
   padding-inline: 9px;
+}
+.camera-controls .icon-button:last-child {
+  width: auto;
 }
 .garden-unavailable {
   min-height: 210px;
