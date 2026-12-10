@@ -12,6 +12,21 @@ const draftTitle = (page: Page) =>
 const growth = (page: Page) =>
   page.getByRole('meter', { name: 'Growth in this bed' })
 
+const section = (page: Page, name: 'Tasks' | 'Garden') =>
+  page
+    .getByRole('navigation', { name: 'Workspace' })
+    .getByRole('link', { name })
+
+async function showGarden(page: Page, count: number) {
+  await section(page, 'Garden').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', String(count))
+}
+
+async function checkGrowth(page: Page, count: number) {
+  await showGarden(page, count)
+  await section(page, 'Tasks').click()
+}
+
 async function openWorkspace(page: Page) {
   await page.goto('/')
   await expect(view(page, 'Add')).toBeEnabled()
@@ -53,10 +68,12 @@ test('add, edit, complete, undo, reopen, and delete with persistence', async ({
   await expect(page.getByText('Optional', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Due date (optional)')).toHaveValue('')
   const bed = page.getByRole('img', { name: 'Garden bed 1' })
+  await expect(bed).toHaveCount(0)
+  await showGarden(page, 0)
   await expect(bed).toHaveAccessibleDescription(
     'Bare soil with six planting spots',
   )
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await section(page, 'Tasks').click()
   await add(page, 'Read the field notes', '2026-05-28')
 
   const original = 'Read the field notes'
@@ -78,19 +95,21 @@ test('add, edit, complete, undo, reopen, and delete with persistence', async ({
   await expect(page.getByRole('status')).toHaveText(
     'Task completed. A sprout appeared.',
   )
+  await showGarden(page, 1)
   await expect(bed).toHaveAccessibleDescription('Basil, sprout')
+  await section(page, 'Tasks').click()
   await expect(view(page, 'Undo')).not.toBeFocused()
   await view(page, 'Undo').click()
   await expect(completion).toBeVisible()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await checkGrowth(page, 0)
 
   await completion.click()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
   await page.reload()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
   await view(page, 'Completed').click()
   await page.getByRole('button', { name: `Reopen ${title}` }).click()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await checkGrowth(page, 0)
   await view(page, 'Open').click()
   await expect(completion).toBeVisible()
   await completion.click()
@@ -99,14 +118,14 @@ test('add, edit, complete, undo, reopen, and delete with persistence', async ({
   await expect(
     page.getByRole('heading', { name: 'No completed tasks' }),
   ).toBeVisible()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
   await add(page, 'Open task to delete')
   await confirmDelete(page, 'Open task to delete')
   await page.reload()
   await expect(
     page.getByRole('heading', { name: 'No open tasks' }),
   ).toBeVisible()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
   await view(page, 'Completed').click()
   await expect(
     page.getByRole('heading', { name: 'No completed tasks' }),
@@ -135,23 +154,23 @@ test('matures plants, prevents repeat submissions, rolls over, and browses beds'
     toggle.click()
     toggle.click()
   })
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
   for (let index = 2; index <= 19; index++) {
     const title = `Plant ${String(index).padStart(2, '0')}`
     await add(page, title)
     await complete(page, title).click()
-    await expect(growth(page)).toHaveAttribute(
-      'aria-valuenow',
-      index === 19 ? '1' : String(index),
-    )
+    await expect(page.getByRole('status')).toContainText('Task completed.')
     if (index === 2 || index === 3) {
+      await showGarden(page, index)
       await expect(
         page.getByRole('img', { name: 'Garden bed 1' }),
       ).toHaveAccessibleDescription(
         index === 2 ? 'Basil, young' : 'Basil, mature',
       )
+      await section(page, 'Tasks').click()
     }
   }
+  await showGarden(page, 1)
   await expect(
     page.getByRole('img', { name: 'Garden bed 2' }),
   ).toHaveAccessibleDescription('Calendula, sprout')
@@ -165,6 +184,11 @@ test('matures plants, prevents repeat submissions, rolls over, and browses beds'
   )
   await view(page, 'Next bed').click()
   await expect(page.getByRole('img', { name: 'Garden bed 2' })).toBeVisible()
+  await view(page, 'Water new growth').click()
+  await expect(
+    page.getByText('Watered 19 growth steps across 2 beds.'),
+  ).toBeVisible()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
 })
 
 async function clickInBothTabs(tabs: [Page, Page], buttonName: string) {
@@ -228,16 +252,23 @@ test('keeps two tabs consistent while both complete and reopen the same task', a
   await openWorkspace(other)
   await clickInBothTabs([page, other], 'Complete Shared task')
   for (const tab of [page, other]) {
-    await expect(growth(tab)).toHaveAttribute('aria-valuenow', '1')
+    await checkGrowth(tab, 1)
     await view(tab, 'Completed').click()
   }
   await clickInBothTabs([page, other], 'Reopen Shared task')
   for (const tab of [page, other]) {
-    await expect(growth(tab)).toHaveAttribute('aria-valuenow', '0')
+    await checkGrowth(tab, 0)
     await view(tab, 'Open').click()
     await expect(complete(tab, 'Shared task')).toBeVisible()
   }
+  await showGarden(page, 0)
   await complete(other, 'Shared task').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await view(page, 'Previous state').click()
+  await expect(page.getByText('Recorded state')).toBeVisible()
+  await view(page, 'Previous state').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await view(page, 'Return to live').click()
   await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
   await page.reload()
   await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
@@ -275,28 +306,35 @@ test('updates Today at local midnight and when the tab regains focus', async ({
   await expect(complete(page, 'Undated')).toBeVisible()
 })
 
-async function abortNextInsert(page: Page, storeName: string) {
-  await page.evaluate((name) => {
-    const add = IDBObjectStore.prototype.add
-    IDBObjectStore.prototype.add = function (
-      value: unknown,
-      key?: IDBValidKey,
-    ) {
-      const request = add.call(this, value, key)
-      if (this.name === name) {
-        IDBObjectStore.prototype.add = add
-        this.transaction.abort()
+async function abortNextStoreWrite(
+  page: Page,
+  storeName: string,
+  method: 'add' | 'put' = 'add',
+) {
+  await page.evaluate(
+    ({ storeName, method }) => {
+      const original = IDBObjectStore.prototype[method]
+      IDBObjectStore.prototype[method] = function (
+        value: unknown,
+        key?: IDBValidKey,
+      ) {
+        const request = original.call(this, value, key)
+        if (this.name === storeName) {
+          IDBObjectStore.prototype[method] = original
+          this.transaction.abort()
+        }
+        return request
       }
-      return request
-    }
-  }, storeName)
+    },
+    { storeName, method },
+  )
 }
 
 test('recovers from failed writes with the draft and committed data intact', async ({
   page,
 }) => {
   await openWorkspace(page)
-  await abortNextInsert(page, 'tasks')
+  await abortNextStoreWrite(page, 'tasks')
   const title = 'Water before sunrise'
   await draftTitle(page).fill(title)
   await page.getByLabel('Due date (optional)').fill('2027-03-18')
@@ -310,12 +348,12 @@ test('recovers from failed writes with the draft and committed data intact', asy
   await view(page, 'Add').click()
   await expect(complete(page, title)).toBeVisible()
 
-  await abortNextInsert(page, 'growth')
+  await abortNextStoreWrite(page, 'history')
   await complete(page, title).click()
   await expect(page.getByRole('alert')).toContainText(
     'Try its completion button again.',
   )
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+  await checkGrowth(page, 0)
   await expect(complete(page, title)).toBeVisible()
   await view(page, 'Completed').click()
   await expect(
@@ -323,9 +361,9 @@ test('recovers from failed writes with the draft and committed data intact', asy
   ).toBeVisible()
   await view(page, 'Open').click()
   await complete(page, title).click()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
   await page.reload()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
 })
 
 test('retries a storage opening error without clearing typed input', async ({
@@ -401,15 +439,244 @@ test('keeps focus and long titles accessible with reduced motion', async ({
   await expect(menu).toBeFocused()
 
   await complete(page, title).click()
-  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await checkGrowth(page, 1)
   await expect(view(page, 'Undo')).toHaveCSS('transition-duration', '0s')
   await view(page, 'Completed').click()
   await expect(page.getByText(title)).toBeVisible()
   expect((await axe()).violations).toEqual([])
 
-  const gardenLink = page.getByRole('link', { name: 'Garden' })
-  if (await gardenLink.isVisible()) {
-    await gardenLink.click()
-    await expect(page.getByRole('heading', { name: 'Garden' })).toBeInViewport()
+  await showGarden(page, 1)
+  await expect(
+    page.getByRole('heading', { name: 'Garden', exact: true }),
+  ).toBeFocused()
+  await expect(draftTitle(page)).toBeHidden()
+  expect((await axe()).violations).toEqual([])
+})
+
+test('opens the separate 3D garden on demand and returns to the task draft', async ({
+  page,
+  browser,
+  browserName,
+  isMobile,
+}) => {
+  if (test.info().project.name === 'webkit-phone') {
+    expect(browser.browserType().name()).toBe('webkit')
   }
+  const rendererRequests: string[] = []
+  page.on('request', (request) => {
+    if (/\/garden-renderer-[^/]+\.js$/.test(request.url()))
+      rendererRequests.push(request.url())
+  })
+
+  await openWorkspace(page)
+  await draftTitle(page).fill('Keep this draft')
+  expect(rendererRequests).toEqual([])
+  await showGarden(page, 0)
+  await expect.poll(() => rendererRequests.length).toBe(1)
+  await expect(draftTitle(page)).toBeHidden()
+
+  // Chromium CI exercises the renderer itself. WebKit runners can lack WebGL 2.
+  if (browserName === 'chromium') {
+    const canvas = page.locator('.garden-canvas canvas')
+    const rotate = view(page, 'Rotate right')
+    await expect(rotate).toBeVisible()
+    const initial = await canvas.screenshot()
+    await rotate.press('Enter')
+    const turned = await canvas.screenshot()
+    expect(turned.equals(initial)).toBe(false)
+    await view(page, 'Reset view').click()
+    expect((await canvas.screenshot()).equals(initial)).toBe(true)
+    await view(page, 'Zoom in').click()
+    expect((await canvas.screenshot()).equals(initial)).toBe(false)
+    await view(page, 'Reset view').click()
+    const { x, y, width, height } = (await canvas.boundingBox())!
+    const center = { x: x + width / 2, y: y + height / 2 }
+    if (isMobile) {
+      const cdp = await page.context().newCDPSession(page)
+      const fingers = (distance: number) => [
+        { x: center.x - distance, y: center.y, id: 0 },
+        { x: center.x + distance, y: center.y, id: 1 },
+      ]
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: fingers(26),
+      })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: fingers(55),
+      })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: fingers(76),
+      })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+      await cdp.detach()
+    } else {
+      await page.mouse.move(center.x, center.y)
+      await page.mouse.down()
+      await page.mouse.move(center.x + 75, center.y + 20, { steps: 5 })
+      await page.mouse.up()
+    }
+    expect((await canvas.screenshot()).equals(initial)).toBe(false)
+  }
+
+  await page.goBack()
+  await expect(draftTitle(page)).toHaveValue('Keep this draft')
+  await expect(page.locator('.garden-canvas canvas')).toHaveCount(0)
+  await page.goForward()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '0')
+})
+
+async function useStillGarden(page: Page) {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: Parameters<typeof getContext>
+    ) {
+      if (args[0] === 'webgl2') return null
+      return Reflect.apply(getContext, this, args)
+    } as typeof getContext
+  })
+}
+
+test('shows saved plant stages when interactive 3D is unavailable', async ({
+  page,
+}) => {
+  await useStillGarden(page)
+  await openWorkspace(page)
+  await add(page, 'Keep the garden readable')
+  await complete(page, 'Keep the garden readable').click()
+  await showGarden(page, 1)
+  await expect(page.getByText('Still view.', { exact: false })).toBeVisible()
+  await expect(
+    page.getByRole('img', { name: 'Garden bed 1' }),
+  ).toHaveAccessibleDescription('Basil, sprout')
+  await expect(page.getByRole('group', { name: 'Garden camera' })).toHaveCount(
+    0,
+  )
+})
+
+test('upgrades a production garden and navigates dated history after a quiet week', async ({
+  page,
+}) => {
+  await page.goto('/IBM-Plex-Sans-OFL.txt')
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        // Dexie v1 maps to native IndexedDB version 10.
+        const open = indexedDB.open('plotmark', 10)
+        open.onerror = () => reject(open.error)
+        open.onupgradeneeded = () => {
+          const tasks = open.result.createObjectStore('tasks', {
+            keyPath: 'id',
+          })
+          const growth = open.result.createObjectStore('growth', {
+            keyPath: 'taskId',
+          })
+          tasks.add({
+            id: 'old-open',
+            title: 'Keep this dated task',
+            dueDate: '2026-12-22',
+            createdAt: 1,
+            completion: null,
+          })
+          tasks.add({
+            id: 'old-done',
+            title: 'Already finished',
+            dueDate: null,
+            createdAt: 2,
+            completion: { at: 3, token: 'v1-token' },
+          })
+          growth.add({ taskId: 'old-done' })
+          growth.add({ taskId: 'previously-deleted' })
+        }
+        open.onsuccess = () => {
+          open.result.close()
+          resolve()
+        }
+      }),
+  )
+  const migration = '2026-12-10T19:00:00.000Z'
+  const followingWeek = '2026-12-17T19:00:00.000Z'
+  await page.clock.setFixedTime(new Date(migration))
+  await openWorkspace(page)
+  await expect(complete(page, 'Keep this dated task')).toBeVisible()
+  await expect(page.locator('li time[datetime="2026-12-22"]')).toBeVisible()
+  await view(page, 'Completed').click()
+  await expect(view(page, 'Reopen Already finished')).toBeVisible()
+  await showGarden(page, 2)
+  await expect(view(page, 'Water new growth')).toBeDisabled()
+  await page.clock.setFixedTime(new Date(followingWeek))
+  await page.reload()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '2')
+  await view(page, 'Previous state').click()
+  const period = page.getByRole('group', { name: 'Garden history' })
+  await expect(period.getByText('Starting state')).toBeVisible()
+  await expect(period.locator('time')).toHaveAttribute('datetime', migration)
+  await expect(view(page, 'Previous state')).toBeDisabled()
+  await view(page, 'Return to live').click()
+  await expect(period.getByText('Live plot')).toBeVisible()
+  await section(page, 'Tasks').click()
+  await complete(page, 'Keep this dated task').click()
+  await showGarden(page, 3)
+  await view(page, 'Previous state').click()
+  await expect(period.locator('time')).toHaveAttribute(
+    'datetime',
+    followingWeek,
+  )
+  await view(page, 'Previous state').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '2')
+  await view(page, 'Next state').click()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '3')
+  await view(page, 'Return to live').click()
+  await expect(period.getByText('Live plot')).toBeVisible()
+})
+
+test('waters once across tabs and recovers a failed watering in the reduced-motion still view', async ({
+  page,
+  context,
+}) => {
+  await useStillGarden(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openWorkspace(page)
+  for (const title of ['Fill the watering can', 'Sort the seed packets']) {
+    await add(page, title)
+    await complete(page, title).click()
+    await expect(page.getByRole('status')).toContainText('Task completed.')
+  }
+  await showGarden(page, 2)
+  const other = await context.newPage()
+  await other.goto('/#/garden')
+  await expect(growth(other)).toHaveAttribute('aria-valuenow', '2')
+  const water = view(page, 'Water new growth')
+  await expect(view(other, 'Water new growth')).toBeEnabled()
+
+  await abortNextStoreWrite(page, 'presentation', 'put')
+  await water.click()
+  await expect(page.getByRole('alert')).toHaveText(
+    'Couldn’t water the garden. Try again.',
+  )
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '2')
+  await expect(view(other, 'Water new growth')).toBeEnabled()
+  await water.focus()
+  await water.evaluate((element) => {
+    const button = element as HTMLButtonElement
+    button.click()
+    button.click()
+  })
+  await expect(page.getByText('Watered 2 growth steps.')).toBeVisible()
+  await expect(water).toBeDisabled()
+  await expect(water).toBeFocused()
+  await expect(view(other, 'Water new growth')).toBeDisabled()
+  await expect(page.locator('.still-watering')).toHaveCSS(
+    'animation-name',
+    'none',
+  )
+  await page.reload()
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '2')
+  await expect(water).toBeDisabled()
 })

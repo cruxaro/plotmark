@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Garden } from './components/Garden'
 import { Icon } from './components/Icon'
 import { QuickAdd, TaskDialog, type DialogAction } from './components/TaskForms'
@@ -16,9 +16,14 @@ const views = {
 
 type Feedback = { message: string; undo?: { id: string; token: string } }
 
+function currentPage() {
+  return window.location.hash === '#/garden' ? 'garden' : 'tasks'
+}
+
 export function App() {
+  const [page, setPage] = useState(currentPage)
+  const previousPage = useRef(page)
   const [view, setView] = useState<TaskView>('Open')
-  const [selectedBed, selectBed] = useState<number | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [dialog, setDialog] = useState<DialogAction | null>(null)
   const tasksHeading = useRef<HTMLHeadingElement>(null)
@@ -36,6 +41,22 @@ export function App() {
     [],
   )
 
+  useEffect(() => {
+    function navigate() {
+      setDialog(null)
+      setPage(currentPage())
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+
+  useEffect(() => {
+    if (previousPage.current === page) return
+    previousPage.current = page
+    document.getElementById(page)?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [page])
+
   function changeStatus(task: Task) {
     if (task.completion) {
       void write(async () => {
@@ -48,7 +69,6 @@ export function App() {
     void write(async () => {
       const result = await db.completeTask(task.id)
       if (!result) return
-      selectBed(null)
       setFeedback({
         message: completionMessage(result.count),
         undo: { id: task.id, token: result.token },
@@ -84,33 +104,38 @@ export function App() {
           <span className="local-note">
             <Icon name="device" width="17" height="17" /> Stored in this browser
           </span>
-          <a className="garden-jump" href="#garden">
-            Garden <Icon name="down" width="16" height="16" />
-          </a>
+          <nav className="primary-nav" aria-label="Workspace">
+            <a
+              href="#/tasks"
+              aria-current={page === 'tasks' ? 'page' : undefined}
+            >
+              Tasks
+            </a>
+            <a
+              href="#/garden"
+              aria-current={page === 'garden' ? 'page' : undefined}
+            >
+              Garden
+            </a>
+          </nav>
         </div>
       </header>
       <main className="shell workspace">
-        <header className="workspace-heading">
-          <div>
-            <h1>Workspace</h1>
-            <p>Finish tasks to grow your garden.</p>
-          </div>
-          <time dateTime={today} className="workspace-date">
-            <Icon name="calendar" width="16" height="16" />
-            {formatDate(today, {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </time>
-        </header>
-        <div className="workspace-columns">
+        <div hidden={page !== 'tasks'}>
+          <header className="workspace-heading">
+            <h1 id="tasks" ref={tasksHeading} tabIndex={-1}>
+              Tasks
+            </h1>
+            <time dateTime={today} className="workspace-date">
+              <Icon name="calendar" width="16" height="16" />
+              {formatDate(today, {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </time>
+          </header>
           <section className="panel tasks" aria-labelledby="tasks">
-            <header className="panel-heading">
-              <h2 id="tasks" ref={tasksHeading} tabIndex={-1}>
-                <Icon name="list" /> Tasks
-              </h2>
-            </header>
             <QuickAdd disabled={!ready} onAdd={() => setView('Open')} />
             <div className="view-switcher" role="group" aria-label="Task views">
               {(Object.keys(views) as TaskView[]).map((item) => (
@@ -207,18 +232,22 @@ export function App() {
               )
             )}
           </section>
-          <Garden
-            count={workspace.data?.count}
-            opening={workspace.status === 'opening'}
-            selectedBed={selectedBed}
-            selectBed={selectBed}
-          />
         </div>
+        {page === 'garden' && (
+          <>
+            <header className="workspace-heading">
+              <h1 id="garden" tabIndex={-1}>
+                Garden
+              </h1>
+            </header>
+            <Garden />
+          </>
+        )}
         <footer className="mobile-local">
           <Icon name="device" width="17" height="17" /> Stored in this browser
         </footer>
       </main>
-      {dialog && (
+      {page === 'tasks' && dialog && (
         <TaskDialog
           action={dialog}
           onClose={(opener) => {

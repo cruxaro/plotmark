@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   bedCount,
   bedGrowth,
@@ -8,7 +8,11 @@ import {
   stages,
   type Stage,
   type Variety,
+  type WateringRange,
 } from '../garden'
+import { useGarden, useWrite } from '../hooks'
+import { db } from '../storage'
+import { GardenScene } from './GardenScene'
 import { Icon } from './Icon'
 
 const palettes: Record<Variety, [string, string]> = {
@@ -87,6 +91,11 @@ function Plant({ stage, variety }: { stage: Stage; variety: Variety }) {
               d="M1-37Q-5-43 1-50Q7-43 1-37m-11 2q-9-1-9-10 8 1 9 10m22 1q-1-8 7-11 2 8-7 11"
               fill={accent}
             />
+          ) : variety === 'Fern' ? (
+            <path
+              d="M-11-34q-8 0-10-6 7 0 10 6m0-4q-2-6 4-9 0 6-4 9m10 1q-8-3-9-9 7 0 9 9m1-5q0-6 7-9-1 7-7 9m12 7q2-7 9-8-2 7-9 8m1-4q-5-3-4-10 6 4 4 10"
+              fill={accent}
+            />
           ) : (
             <path
               d="M1-36Q-8-42 1-51Q10-43 1-36M-8-32Q-19-32-21-43Q-11-43-8-32M10-32Q11-43 21-45Q22-35 10-32"
@@ -109,30 +118,14 @@ const furrows = [
 ]
 
 function BedArt({ bed, growth }: { bed: number; growth: number }) {
-  const id = useId()
   const plants = furrows.map(([x, y], slot) => ({
     x,
     y,
     ...planting(bed, slot, growth),
   }))
-  const labels = plants.flatMap(({ stage, variety }) =>
-    stage ? [`${variety}, ${stages[stage - 1].toLowerCase()}`] : [],
-  )
   const depthOrder = [...plants].sort((first, second) => first.y - second.y)
   return (
-    <svg
-      className="bed-art"
-      viewBox="0 0 404 254"
-      role="img"
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-details`}
-    >
-      <title id={`${id}-title`}>Garden bed {bed + 1}</title>
-      <desc id={`${id}-details`}>
-        {labels.length
-          ? labels.join('; ')
-          : 'Bare soil with six planting spots'}
-      </desc>
+    <svg className="bed-art" viewBox="0 0 404 254" aria-hidden="true">
       <path d="m48 130 124-67 174 77-126 73Z" fill="#E0E2CC" />
       <g
         fill="none"
@@ -208,27 +201,82 @@ function BedArt({ bed, growth }: { bed: number; growth: number }) {
   )
 }
 
-export function Garden({
-  count,
-  opening,
-  selectedBed,
-  selectBed,
-}: {
-  count: number | undefined
-  opening: boolean
-  selectedBed: number | null
-  selectBed: (bed: number | null) => void
-}) {
+const historyDate = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+})
+
+export function Garden() {
+  const [revision, setRevision] = useState<number | null>(null)
+  const [selectedBed, selectBed] = useState<number | null>(null)
+  const [reveal, setReveal] = useState<WateringRange | null>(null)
+  const [waterMessage, setWaterMessage] = useState('')
+  const historyLabel = useRef<HTMLParagraphElement>(null)
+  const { snapshot, retry } = useGarden(revision)
+  const { pending, error, write } = useWrite()
+  const data = snapshot.data
+  const record = data?.record
+  const count = record?.count ?? data?.count
+  const recent = data ? Math.max(0, data.count - data.wateredCount) : 0
+  const switching = (record?.id ?? null) !== revision
+  const canWater =
+    snapshot.status === 'ready' &&
+    revision === null &&
+    !switching &&
+    recent > 0 &&
+    !pending
   const beds = bedCount(count ?? 0)
   const bed = Math.min(selectedBed ?? beds - 1, beds - 1)
   const growth = bedGrowth(count ?? 0, bed)
+  const plants = Array.from({ length: PLANTS_PER_BED }, (_, slot) =>
+    planting(bed, slot, growth),
+  )
+  const description =
+    plants
+      .flatMap(({ stage, variety }) =>
+        stage ? [variety + ', ' + stages[stage - 1].toLowerCase()] : [],
+      )
+      .join('; ') || 'Bare soil with six planting spots'
+
+  useEffect(() => {
+    if (!reveal) return
+    const timer = window.setTimeout(() => setReveal(null), 1200)
+    return () => window.clearTimeout(timer)
+  }, [reveal])
+
+  function viewBed(bed: number | null) {
+    setReveal(null)
+    selectBed(bed)
+  }
+
+  function viewHistory(id?: number) {
+    if (switching || snapshot.status !== 'ready') return
+    setRevision(id ?? null)
+    selectBed(null)
+    setReveal(null)
+    setWaterMessage('')
+  }
+
+  function water() {
+    if (!canWater) return
+    void write(async () => {
+      const range = await db.waterNewGrowth()
+      if (!range) return
+      selectBed(null)
+      setReveal(range)
+      const steps = range.to - range.from
+      const affectedBeds =
+        bedCount(range.to) - Math.floor(range.from / GROWTH_PER_BED)
+      setWaterMessage(
+        `Watered ${steps} ${steps === 1 ? 'growth step' : 'growth steps'}${affectedBeds > 1 ? ` across ${affectedBeds} beds` : ''}.`,
+      )
+    }, 'Couldn’t water the garden. Try again.')
+  }
 
   return (
     <section className="panel garden" aria-labelledby="garden">
       <header className="panel-heading">
-        <h2 id="garden" tabIndex={-1}>
-          <Icon name="sprout" /> Garden
-        </h2>
+        <h2>Garden beds</h2>
         {count !== undefined && (
           <span className="garden-total">
             <strong>{count}</strong>{' '}
@@ -237,15 +285,131 @@ export function Garden({
         )}
       </header>
       <div className="garden-body">
-        {count === undefined ? (
+        {!data || snapshot.status === 'error' ? (
           <div className="bed-stage garden-unavailable">
-            {opening ? 'Opening garden…' : 'Garden unavailable'}
+            {snapshot.status === 'opening' ? (
+              <p role="status">Opening garden…</p>
+            ) : (
+              <div>
+                <p role="alert">
+                  Couldn’t open the garden. Check whether this browser allows
+                  site storage.
+                </p>
+                <button
+                  className="button secondary"
+                  type="button"
+                  onClick={retry}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
-            <div className="bed-stage">
-              <BedArt bed={bed} growth={growth} />
+            <div
+              className="garden-history"
+              role="group"
+              aria-label="Garden history"
+            >
+              <p
+                ref={historyLabel}
+                tabIndex={-1}
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                <span className="history-label" aria-hidden="true">
+                  History
+                </span>
+                <strong>
+                  {record
+                    ? record.starting
+                      ? 'Starting state'
+                      : 'Recorded state'
+                    : 'Live plot'}
+                </strong>
+                {record && (
+                  <time dateTime={new Date(record.at).toISOString()}>
+                    {historyDate.format(record.at)}
+                  </time>
+                )}
+              </p>
+              <div className="history-actions">
+                {record && (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => {
+                      historyLabel.current?.focus({ preventScroll: true })
+                      viewHistory()
+                    }}
+                  >
+                    Return to live
+                  </button>
+                )}
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Previous state"
+                  aria-disabled={switching || data.previous === undefined}
+                  onClick={() =>
+                    data.previous !== undefined && viewHistory(data.previous)
+                  }
+                >
+                  <Icon name="left" />
+                </button>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Next state"
+                  aria-disabled={switching || data.next === undefined}
+                  onClick={() =>
+                    data.next !== undefined && viewHistory(data.next)
+                  }
+                >
+                  <Icon name="right" />
+                </button>
+              </div>
             </div>
+            {!record && (
+              <div className="garden-watering">
+                <button
+                  className="button secondary"
+                  type="button"
+                  aria-disabled={!canWater}
+                  onClick={water}
+                >
+                  Water new growth
+                </button>
+                <div aria-live="polite" aria-atomic="true">
+                  {recent > 0 ? (
+                    <p>
+                      {recent} new{' '}
+                      {recent === 1 ? 'growth step' : 'growth steps'}
+                    </p>
+                  ) : (
+                    <p>{waterMessage || 'No new growth'}</p>
+                  )}
+                </div>
+              </div>
+            )}
+            {error && !record && (
+              <p className="form-error watering-error" role="alert">
+                {error}
+              </p>
+            )}
+            <GardenScene
+              bed={bed}
+              growth={growth}
+              description={description}
+              reveal={
+                !record && reveal?.to === data.count && bed === beds - 1
+                  ? reveal
+                  : null
+              }
+            >
+              <BedArt bed={bed} growth={growth} />
+            </GardenScene>
             <div className="bed-details">
               <div className="bed-name">
                 <strong>Bed {String(bed + 1).padStart(2, '0')}</strong>
@@ -263,7 +427,7 @@ export function Garden({
                   className="icon-button"
                   aria-label="Previous bed"
                   aria-disabled={bed === 0}
-                  onClick={() => bed > 0 && selectBed(bed - 1)}
+                  onClick={() => bed > 0 && viewBed(bed - 1)}
                 >
                   <Icon name="left" />
                 </button>
@@ -277,7 +441,7 @@ export function Garden({
                   aria-disabled={bed === beds - 1}
                   onClick={() =>
                     bed < beds - 1 &&
-                    selectBed(bed + 1 === beds - 1 ? null : bed + 1)
+                    viewBed(bed + 1 === beds - 1 ? null : bed + 1)
                   }
                 >
                   <Icon name="right" />
@@ -292,11 +456,8 @@ export function Garden({
               aria-valuemin={0}
               aria-valuemax={GROWTH_PER_BED}
             >
-              {Array.from({ length: PLANTS_PER_BED }, (_, slot) => (
-                <span
-                  key={slot}
-                  data-stage={planting(bed, slot, growth).stage}
-                />
+              {plants.map(({ stage, variety }) => (
+                <span key={variety} data-stage={stage} />
               ))}
             </div>
             <div

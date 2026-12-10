@@ -1,30 +1,42 @@
-import { useEffect, useRef, useState } from 'react'
-import { db, type WorkspaceSnapshot } from './storage'
+import type { Observable } from 'dexie'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { db } from './storage'
 import { localDate, untilNextDay } from './tasks'
 
-type Workspace =
-  | { status: 'opening' | 'error'; data?: WorkspaceSnapshot }
-  | { status: 'ready'; data: WorkspaceSnapshot }
+type Snapshot<T> =
+  { status: 'opening' | 'error'; data?: T } | { status: 'ready'; data: T }
 
-export function useWorkspace() {
-  const [workspace, setWorkspace] = useState<Workspace>({ status: 'opening' })
+function useSnapshot<T>(query: () => Observable<T>) {
+  const [snapshot, setSnapshot] = useState<Snapshot<T>>({ status: 'opening' })
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    const subscription = db.observe().subscribe({
-      next: (data) => setWorkspace({ status: 'ready', data }),
-      error: () => setWorkspace(({ data }) => ({ status: 'error', data })),
+    const subscription = query().subscribe({
+      next: (data) => setSnapshot({ status: 'ready', data }),
+      error: () => setSnapshot(({ data }) => ({ status: 'error', data })),
     })
     return () => subscription.unsubscribe()
-  }, [attempt])
+  }, [attempt, query])
 
   function retry() {
     db.close({ disableAutoOpen: false })
-    setWorkspace(({ data }) => ({ status: 'opening', data }))
+    setSnapshot(({ data }) => ({ status: 'opening', data }))
     setAttempt((previous) => previous + 1)
   }
 
+  return { snapshot, retry }
+}
+
+const observeWorkspace = () => db.observe()
+
+export function useWorkspace() {
+  const { snapshot: workspace, retry } = useSnapshot(observeWorkspace)
   return { workspace, retry }
+}
+
+export function useGarden(revision: number | null) {
+  const query = useCallback(() => db.observeGarden(revision), [revision])
+  return useSnapshot(query)
 }
 
 export function useToday() {

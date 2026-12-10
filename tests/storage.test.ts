@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PlotmarkDatabase } from '../src/storage'
 
@@ -70,5 +71,108 @@ describe('completion transactions', () => {
     ])
     expect(await db.snapshot()).toEqual({ tasks: [], count: 1 })
     expect(await db.growth.toArray()).toEqual([{ taskId: completedFirst }])
+  })
+})
+
+describe('garden history', () => {
+  it('keeps the production tasks and ledger, including retained growth, as the starting state', async () => {
+    const legacy = new Dexie(db.name)
+    legacy.version(1).stores({ tasks: 'id', growth: 'taskId' })
+    const openTask = { ...draft, id: 'open', createdAt: 1, completion: null }
+    const completedTask = {
+      ...draft,
+      id: 'completed',
+      createdAt: 2,
+      completion: { at: 3, token: 'legacy-completion' },
+    }
+    await legacy.table('tasks').bulkAdd([openTask, completedTask])
+    await legacy
+      .table('growth')
+      .bulkAdd([{ taskId: completedTask.id }, { taskId: 'deleted' }])
+    legacy.close()
+
+    expect(await db.snapshot()).toEqual({
+      tasks: [completedTask, openTask],
+      count: 2,
+    })
+    const initial = await db.history.toArray()
+    expect(initial).toEqual([
+      { id: 1, at: expect.any(Number), count: 2, starting: true },
+    ])
+    expect(await db.waterNewGrowth()).toBeNull()
+
+    await db.completeTask(openTask.id)
+    await db.reopenTask(completedTask.id)
+    await db.completeTask(completedTask.id)
+    await db.deleteTask(completedTask.id)
+    const history = await db.history.toArray()
+    expect(history.map(({ count }) => count)).toEqual([2, 3, 2, 3])
+    expect(
+      history
+        .slice(1)
+        .every(
+          (record) => Object.keys(record).sort().join(',') === 'at,count,id',
+        ),
+    ).toBe(true)
+    expect((await db.gardenSnapshot(initial[0].id)).next).toBe(history[1].id)
+    expect((await db.gardenSnapshot(history[2].id)).previous).toBe(
+      history[1].id,
+    )
+    expect(await db.tasks.get(completedTask.id)).toBeUndefined()
+    expect(await db.growth.get('deleted')).toEqual({ taskId: 'deleted' })
+    db.close({ disableAutoOpen: false })
+    expect((await db.gardenSnapshot()).count).toBe(3)
+    expect(await db.history.toArray()).toEqual(history)
+  })
+
+  it('rolls back a task change and its growth if recording the history fails', async () => {
+    const id = await db.addTask(draft)
+    const fail = () => {
+      throw new Error('History write failed')
+    }
+    db.history.hook('creating', fail)
+    await expect(db.completeTask(id)).rejects.toThrow('History write failed')
+    expect((await db.tasks.get(id))?.completion).toBeNull()
+    expect(await db.growth.count()).toBe(0)
+    expect(await db.history.count()).toBe(1)
+    db.history.hook('creating').unsubscribe(fail)
+    expect((await db.completeTask(id))?.count).toBe(1)
+    await db.waterNewGrowth()
+    db.history.hook('creating', fail)
+    await expect(db.reopenTask(id)).rejects.toThrow('History write failed')
+    expect(await db.gardenSnapshot()).toMatchObject({
+      count: 1,
+      wateredCount: 1,
+    })
+    expect((await db.tasks.get(id))?.completion).toBeTruthy()
+    expect(await db.history.count()).toBe(2)
+    db.history.hook('creating').unsubscribe(fail)
+  })
+
+  it('waters a batch once across connections and can water restored growth again', async () => {
+    const other = new PlotmarkDatabase(db.name)
+    try {
+      const id = await db.addTask(draft)
+      const shared = await Promise.all([
+        db.completeTask(id),
+        other.completeTask(id),
+      ])
+      expect(shared.filter(Boolean)).toHaveLength(1)
+      const id2 = await db.addTask(draft)
+      await db.completeTask(id2)
+      const results = await Promise.all([
+        db.waterNewGrowth(),
+        other.waterNewGrowth(),
+      ])
+      expect(results.filter(Boolean)).toEqual([{ from: 0, to: 2 }])
+      expect(await db.history.count()).toBe(3)
+      await other.reopenTask(id)
+      await db.completeTask(id)
+      expect(await other.waterNewGrowth()).toEqual({ from: 1, to: 2 })
+      expect(await db.waterNewGrowth()).toBeNull()
+      expect(await db.history.count()).toBe(5)
+    } finally {
+      other.close()
+    }
   })
 })

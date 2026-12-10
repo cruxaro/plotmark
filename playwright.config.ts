@@ -20,12 +20,17 @@ export default defineConfig({
     },
     {
       name: 'chromium-phone',
-      use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } },
+      use: {
+        ...devices['Pixel 7'],
+        browserName: 'chromium',
+        viewport: { width: 375, height: 812 },
+      },
     },
     {
       name: 'webkit-phone',
       use: {
         ...devices['iPhone 13 mini'],
+        browserName: 'webkit',
         viewport: { width: 375, height: 812 },
       },
     },
