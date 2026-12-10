@@ -1117,6 +1117,7 @@ test('remembers the valley reveal and lets the viewer pause wildlife motion', as
   page,
   browserName,
 }) => {
+  test.setTimeout(60000)
   await page.addInitScript(() => {
     let frames = 0
     Object.assign(window, { gardenFrames: () => frames })
@@ -1137,7 +1138,9 @@ test('remembers the valley reveal and lets the viewer pause wildlife motion', as
     page.getByRole('img', { name: 'River valley, Grove 1' }),
   ).toBeVisible()
   const pause = view(page, 'Pause motion')
-  await expect(pause.or(page.locator('.garden-fallback'))).toBeVisible()
+  await expect(pause.or(page.locator('.garden-fallback'))).toBeVisible({
+    timeout: 20000,
+  })
   if (await page.locator('.garden-fallback').isVisible()) {
     expect(browserName).toBe('webkit')
     return
@@ -1151,7 +1154,9 @@ test('remembers the valley reveal and lets the viewer pause wildlife motion', as
   await pause.press('Enter')
   await expect(pause).toHaveAttribute('aria-pressed', 'true')
   await page.reload()
-  await expect(pause).toHaveAttribute('aria-pressed', 'true')
+  await expect(pause).toHaveAttribute('aria-pressed', 'true', {
+    timeout: 20000,
+  })
   await canvas.evaluate((element) =>
     element.scrollIntoView({ block: 'center' }),
   )

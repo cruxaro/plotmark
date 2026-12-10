@@ -355,8 +355,16 @@ export function mountGardenScene(
     piece(bed, box, 0x543b2b, [x, -0.01, z + 0.27], [0.36, 0.014, 0.025])
   })
 
-  function draw() {
+  let paintFrame: number | null = null
+
+  function render() {
+    if (paintFrame !== null) cancelAnimationFrame(paintFrame)
+    paintFrame = null
     renderer.render(scene, camera)
+  }
+
+  function draw() {
+    if (paintFrame === null) paintFrame = requestAnimationFrame(render)
   }
 
   let revealFrame: number | null = null
@@ -518,7 +526,7 @@ export function mountGardenScene(
         if (t === 1) stopForestReveal()
         else forest.highlight(revealPoints, t)
       }
-      draw()
+      render()
     }
     updateAnimation()
   }
@@ -686,6 +694,7 @@ export function mountGardenScene(
       clearReveal()
       stopForestReveal()
       if (animation !== null) cancelAnimationFrame(animation)
+      if (paintFrame !== null) cancelAnimationFrame(paintFrame)
       observer.disconnect()
       visibility.disconnect()
       document.removeEventListener('visibilitychange', updateAnimation)
