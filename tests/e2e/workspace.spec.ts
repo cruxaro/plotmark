@@ -12,7 +12,7 @@ const draftTitle = (page: Page) =>
 const growth = (page: Page) =>
   page.getByRole('meter', { name: 'Growth in this bed' })
 
-const section = (page: Page, name: 'Tasks' | 'Garden') =>
+const section = (page: Page, name: 'Tasks' | 'Garden' | 'Progress') =>
   page
     .getByRole('navigation', { name: 'Workspace' })
     .getByRole('link', { name })
@@ -418,6 +418,10 @@ test('keeps focus and long titles accessible with reduced motion', async ({
   const remove = page.getByRole('menuitem', { name: 'Delete task' })
   await expect(edit).toBeFocused()
   await page.keyboard.press('ArrowDown')
+  await expect(
+    page.getByRole('menuitem', { name: 'Pin to Up next' }),
+  ).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(remove).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toBeFocused()
@@ -679,4 +683,200 @@ test('waters once across tabs and recovers a failed watering in the reduced-moti
   await page.reload()
   await expect(growth(page)).toHaveAttribute('aria-valuenow', '2')
   await expect(water).toBeDisabled()
+})
+
+test('pins tasks once, stays in sync and restores a pin on undo', async ({
+  page,
+  context,
+}) => {
+  await openWorkspace(page)
+  const pinned = page.getByRole('region', { name: 'Up next' })
+  await expect(pinned).toHaveCount(0)
+  for (const title of [
+    'Order seed packets',
+    'Mend the garden gate',
+    'Label the pots',
+    'Check the water barrel',
+  ]) {
+    await add(page, title)
+  }
+  async function pin(title: string) {
+    await actions(page, title).click()
+    await page.getByRole('menuitem', { name: 'Pin to Up next' }).click()
+  }
+  const other = await context.newPage()
+  await openWorkspace(other)
+  for (const title of [
+    'Order seed packets',
+    'Mend the garden gate',
+    'Label the pots',
+  ]) {
+    await pin(title)
+    await expect(pinned.getByText(title)).toBeVisible()
+    await expect(actions(page, title)).toBeFocused()
+  }
+  await expect(
+    other.getByRole('region', { name: 'Up next' }).getByRole('listitem'),
+  ).toHaveCount(3)
+  await expect(
+    page.getByText('Order seed packets', { exact: true }),
+  ).toHaveCount(1)
+  await pin('Check the water barrel')
+  await expect(
+    page.getByText('Up next is full. Unpin one of its three tasks first.'),
+  ).toBeVisible()
+  await expect(pinned.getByRole('listitem')).toHaveCount(3)
+
+  await complete(page, 'Order seed packets').click()
+  await expect(pinned.getByRole('listitem')).toHaveCount(2)
+  await view(page, 'Undo').click()
+  await expect(pinned.getByText('Order seed packets')).toBeVisible()
+  await page.reload()
+  await expect(pinned.getByRole('listitem')).toHaveCount(3)
+  await actions(page, 'Order seed packets').click()
+  await page.getByRole('menuitem', { name: 'Unpin from Up next' }).click()
+  await expect(pinned.getByRole('listitem')).toHaveCount(2)
+  await expect(actions(page, 'Order seed packets')).toBeFocused()
+  await expect(
+    other.getByRole('region', { name: 'Up next' }).getByRole('listitem'),
+  ).toHaveCount(2)
+  await confirmDelete(page, 'Mend the garden gate')
+  await expect(pinned.getByRole('listitem')).toHaveCount(1)
+})
+
+test('searches open and completed titles and focuses the selected task', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await add(page, 'Review the greenhouse list')
+  await add(page, 'Wash the greenhouse windows')
+  await complete(page, 'Wash the greenhouse windows').click()
+  await expect(complete(page, 'Wash the greenhouse windows')).toHaveCount(0)
+  const shortcutButton = view(page, 'Search tasks')
+  const search = page.getByRole('combobox', { name: 'Search task titles' })
+  await shortcutButton.click()
+  await expect(search).toBeFocused()
+  await search.fill('nothing matches this')
+  await expect(page.getByText('No matching tasks.')).toBeVisible()
+  await search.press('Escape')
+  await expect(shortcutButton).toBeFocused()
+
+  await section(page, 'Garden').click()
+  await page.keyboard.press('Control+k')
+  await expect(search).toBeFocused()
+  await search.fill('GREENHOUSE')
+  const result = page.getByRole('option', {
+    name: /Wash the greenhouse windows.*Completed/,
+  })
+  await expect(result).toBeVisible()
+  await search.press('ArrowDown')
+  await expect(result).toHaveAttribute('aria-selected', 'true')
+  await search.press('Enter')
+  await expect(section(page, 'Tasks')).toHaveAttribute('aria-current', 'page')
+  await expect(view(page, 'Completed')).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page
+      .getByRole('listitem')
+      .filter({ hasText: 'Wash the greenhouse windows' }),
+  ).toBeFocused()
+
+  await page.keyboard.press('Meta+k')
+  await search.fill('review')
+  await page
+    .getByRole('option', { name: /Review the greenhouse list.*Open/ })
+    .click()
+  await expect(view(page, 'Open')).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page
+      .getByRole('listitem')
+      .filter({ hasText: 'Review the greenhouse list' }),
+  ).toBeFocused()
+})
+
+test('plots zero, missing days and decreases, and opens the selected history date', async ({
+  page,
+  isMobile,
+  context,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-08T18:00:00Z'))
+  await openWorkspace(page)
+  await section(page, 'Progress').click()
+  const days = page.getByRole('group', { name: 'Explore daily growth' })
+  const detail = page.locator('.chart-detail')
+  await expect(days.getByRole('button')).toHaveCount(7)
+  await expect(detail.getByText('0 growth steps')).toBeVisible()
+  const earlier = days.getByRole('button', {
+    name: /Dec 7, 2026, before recording began/,
+  })
+  if (isMobile) await earlier.tap()
+  else await earlier.hover()
+  await expect(detail.getByText('Before recording began')).toBeVisible()
+  await expect(
+    detail.getByRole('link', { name: 'View in Garden' }),
+  ).toHaveCount(0)
+  await view(page, '30 days').click()
+  await expect(days.getByRole('button')).toHaveCount(30)
+  await expect(detail.getByText('0 growth steps')).toBeVisible()
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([])
+
+  await section(page, 'Tasks').click()
+  for (const title of ['Plant the sage', 'Clear the footpath']) {
+    await add(page, title)
+    await complete(page, title).click()
+    await expect(complete(page, title)).toHaveCount(0)
+  }
+  await page.clock.setFixedTime(new Date('2026-12-09T18:00:00Z'))
+  await view(page, 'Completed').click()
+  await view(page, 'Reopen Plant the sage').click()
+  await expect(view(page, 'Reopen Plant the sage')).toHaveCount(0)
+
+  await page.clock.setFixedTime(new Date('2026-12-10T18:00:00Z'))
+  await page.reload()
+  await section(page, 'Progress').click()
+  await expect(
+    days.getByRole('button', { name: /Dec 10, 2026, 1 growth step/ }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  const top = days.getByRole('button', { name: /Dec 8, 2026, 2 growth steps/ })
+  await top.focus()
+  await expect(detail.getByText('2 growth steps')).toBeVisible()
+  await top.press('ArrowRight')
+  await expect(
+    days.getByRole('button', { name: /Dec 9, 2026, 1 growth step/ }),
+  ).toBeFocused()
+  await expect(detail.getByText('1 growth step')).toBeVisible()
+  await top.focus()
+  await detail.getByRole('link', { name: 'View in Garden' }).click()
+  await expect(page).toHaveURL(/#\/garden\?state=\d+&date=2026-12-08/)
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '2')
+  const history = page.getByRole('group', { name: 'Garden history' })
+  await expect(history.locator('time')).toHaveAttribute(
+    'datetime',
+    '2026-12-08',
+  )
+  await view(page, 'Return to live').click()
+  await expect(page).toHaveURL(/#\/garden$/)
+  await expect(growth(page)).toHaveAttribute('aria-valuenow', '1')
+  await expect(history.getByText('Live plot')).toBeVisible()
+
+  const quietDay = new Date('2026-12-14T18:00:00Z')
+  await page.clock.setFixedTime(quietDay)
+  await page.reload()
+  await section(page, 'Progress').click()
+  await expect(days.getByRole('button')).toHaveCount(7)
+  await expect(
+    days.getByRole('button', { name: /before recording began/ }),
+  ).toHaveCount(0)
+  await expect(detail.getByText('1 growth step')).toBeVisible()
+  const other = await context.newPage()
+  await other.clock.setFixedTime(quietDay)
+  await openWorkspace(other)
+  await view(other, 'Completed').click()
+  await view(other, 'Reopen Clear the footpath').click()
+  await expect(detail.getByText('0 growth steps')).toBeVisible()
 })

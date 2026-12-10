@@ -6,7 +6,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { formatDate, type Task } from '../tasks'
+import { formatDate, isPinned, type Task } from '../tasks'
 import { Icon } from './Icon'
 import type { DialogAction } from './TaskForms'
 
@@ -16,6 +16,7 @@ export function TaskRow({
   disabled,
   changeStatus,
   openDialog,
+  changePin,
   onFocusFallback,
 }: {
   task: Task
@@ -23,6 +24,7 @@ export function TaskRow({
   disabled: boolean
   changeStatus: (task: Task) => void
   openDialog: (action: DialogAction) => void
+  changePin: (task: Task) => void
   onFocusFallback: () => void
 }) {
   const id = useId()
@@ -33,6 +35,7 @@ export function TaskRow({
   const initialItem = useRef(0)
   const [expanded, setExpanded] = useState(false)
   const completed = !!task.completion
+  const menuLength = completed ? 2 : 3
 
   useLayoutEffect(() => {
     const element = row.current!
@@ -75,10 +78,10 @@ export function TaskRow({
       document.activeElement as HTMLButtonElement,
     )
     const next = {
-      ArrowDown: (current + 1) % 2,
-      ArrowUp: (current + 1) % 2,
+      ArrowDown: (current + 1) % menuLength,
+      ArrowUp: (current - 1 + menuLength) % menuLength,
       Home: 0,
-      End: 1,
+      End: menuLength - 1,
     }[event.key]
     if (next !== undefined) {
       event.preventDefault()
@@ -107,7 +110,12 @@ export function TaskRow({
         : ''
 
   return (
-    <li className={`task-row${completed ? ' completed' : ''}`} ref={row}>
+    <li
+      className={`task-row${completed ? ' completed' : ''}`}
+      ref={row}
+      id={`task-${task.id}`}
+      tabIndex={-1}
+    >
       <button
         type="button"
         className="task-toggle"
@@ -142,6 +150,7 @@ export function TaskRow({
           type="button"
           ref={trigger}
           className="icon-button menu-trigger"
+          data-task-menu
           aria-label={`Actions for ${task.title}`}
           aria-haspopup="menu"
           aria-controls={expanded ? id : undefined}
@@ -159,7 +168,7 @@ export function TaskRow({
               (event.key === 'ArrowDown' || event.key === 'ArrowUp')
             ) {
               event.preventDefault()
-              openMenu(event.key === 'ArrowDown' ? 0 : 1)
+              openMenu(event.key === 'ArrowDown' ? 0 : menuLength - 1)
             }
           }}
         >
@@ -184,9 +193,26 @@ export function TaskRow({
             >
               <Icon name="edit" /> Edit task
             </button>
+            {!completed && (
+              <button
+                ref={(element) => {
+                  menuItems.current[1] = element
+                }}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  closeMenu()
+                  changePin(task)
+                }}
+              >
+                <Icon name="pin" />{' '}
+                {isPinned(task) ? 'Unpin from Up next' : 'Pin to Up next'}
+              </button>
+            )}
             <button
               ref={(element) => {
-                menuItems.current[1] = element
+                menuItems.current[menuLength - 1] = element
               }}
               type="button"
               role="menuitem"

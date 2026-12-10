@@ -43,7 +43,7 @@ export function mountGardenScene(
   host.append(canvas)
 
   const scene = new Scene()
-  scene.background = new Color(0xe9ebdc)
+  scene.background = new Color(0x252e23)
   scene.add(new HemisphereLight(0xfffbea, 0x899188, 2))
   const sun = new DirectionalLight(0xffedcf, 2.1)
   sun.position.set(-4, 8, 3)

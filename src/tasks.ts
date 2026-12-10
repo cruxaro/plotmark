@@ -1,12 +1,18 @@
 export const MAX_TITLE_LENGTH = 240
+export const PIN_LIMIT = 3
 
 export type TaskDraft = { title: string; dueDate: string | null }
 export type Task = TaskDraft & {
   id: string
   createdAt: number
   completion: { at: number; token: string } | null
+  pinnedAt?: number | null
 }
 export type TaskView = 'Open' | 'Today' | 'Completed'
+
+export function isPinned(task: Task) {
+  return !task.completion && task.pinnedAt != null
+}
 
 export function localDate(date = new Date()) {
   const year = String(date.getFullYear()).padStart(4, '0')

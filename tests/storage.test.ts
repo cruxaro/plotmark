@@ -176,3 +176,60 @@ describe('garden history', () => {
     }
   })
 })
+
+it('enforces the active pin limit across tabs and safely restores pins on reopen', async () => {
+  const other = new PlotmarkDatabase(db.name)
+  try {
+    const ids = await Promise.all(
+      Array.from({ length: 4 }, () => db.addTask(draft)),
+    )
+    const results = await Promise.all(
+      ids.map((id, index) => (index % 2 ? other : db).setPinned(id, true)),
+    )
+    expect(results.filter((result) => result === 'pinned')).toHaveLength(3)
+    const pinned = ids[results.indexOf('pinned')]
+    const unpinned = ids[results.indexOf('full')]
+    const completion = await db.completeTask(pinned)
+    expect(await other.reopenTask(pinned, completion?.token)).toBe(true)
+    expect((await db.tasks.get(pinned))?.pinnedAt).toEqual(expect.any(Number))
+    await db.completeTask(pinned)
+    expect(await other.setPinned(unpinned, true)).toBe('pinned')
+    await db.reopenTask(pinned)
+    expect((await db.tasks.get(pinned))?.pinnedAt).toBeNull()
+    expect(await db.growth.count()).toBe(0)
+  } finally {
+    other.close()
+  }
+})
+
+it('indexes the v1.1 timeline without changing saved tasks or watered growth', async () => {
+  const legacy = new Dexie(db.name)
+  legacy.version(1).stores({ tasks: 'id', growth: 'taskId' })
+  legacy.version(2).stores({ history: '++id', presentation: 'id' })
+  const task = {
+    ...draft,
+    id: 'saved',
+    createdAt: 1,
+    completion: { at: 11, token: 'saved-completion' },
+  }
+  const states = [
+    { id: 1, at: 10, count: 0, starting: true },
+    { id: 2, at: 11, count: 1 },
+    { id: 3, at: 12, count: 2 },
+  ]
+  await legacy.table('tasks').add(task)
+  await legacy
+    .table('growth')
+    .bulkAdd([{ taskId: task.id }, { taskId: 'deleted' }])
+  await legacy.table('history').bulkAdd(states)
+  await legacy.table('presentation').add({ id: 'watered', count: 1 })
+  legacy.close()
+
+  await expect(db.snapshot()).resolves.toEqual({ tasks: [task], count: 2 })
+  await expect(db.history.orderBy('at').toArray()).resolves.toEqual(states)
+  await expect(db.gardenSnapshot(2)).resolves.toMatchObject({
+    count: 2,
+    wateredCount: 1,
+    record: states[1],
+  })
+})
