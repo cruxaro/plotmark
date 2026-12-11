@@ -11,9 +11,12 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
+  PlaneGeometry,
+  ShaderMaterial,
   Scene,
   Vector3,
   WebGLRenderer,
+  WebGLRenderTarget,
   type BufferGeometry,
   type Material,
 } from 'three'
@@ -39,16 +42,18 @@ import { makeForestArt, terrainHeight } from './forest-renderer'
 import { makeOverviewArt } from './overview-renderer'
 import { overviewExtent } from '../landscape'
 import { groveRegion } from '../regions'
+import { makeWorldCamera, type CameraActions } from './world-camera'
+import type { WorldScale } from '../world-progress'
 
 const palette: Record<Variety, [number, number, number]> = {
-  Basil: [0x616161, 0x8e8e8e, 0xb8b8b8],
-  Calendula: [0x646464, 0x8f8f8f, 0xb9b9b9],
-  Oats: [0x717171, 0x999999, 0xbababa],
-  Nasturtium: [0x606060, 0x898989, 0x898989],
-  Fern: [0x616161, 0x888888, 0xafafaf],
-  Chamomile: [0x6e6e6e, 0x9b9b9b, 0xf3f3f3],
+  Basil: [0x376c42, 0x588247, 0x8ba15a],
+  Calendula: [0x487345, 0x75964b, 0xf3ab49],
+  Oats: [0x729451, 0x97ab60, 0xdbbb73],
+  Nasturtium: [0x47774a, 0x76a260, 0xdc7846],
+  Fern: [0x36664c, 0x6b965b, 0x8ab769],
+  Chamomile: [0x5c7e47, 0x7b9b62, 0xfff8df],
 }
-const bedMoss = [0x8f8f8f, 0x858585, 0x979797, 0x8c8c8c]
+const bedMoss = [0x779352, 0x74884e, 0x82985a, 0x738c56]
 
 export type ForestView = {
   grove: number
@@ -56,6 +61,7 @@ export type ForestView = {
   count: number
   close: boolean
   focus: Point | null
+  visit?: number
 }
 
 export type CameraAction = 'left' | 'right' | 'closer' | 'farther' | 'reset'
@@ -63,23 +69,29 @@ export type CameraAction = 'left' | 'right' | 'closer' | 'farther' | 'reset'
 export function mountGardenScene(
   host: HTMLDivElement,
   onContextLost: () => void,
+  onScale?: (scale: WorldScale) => void,
+  actions: CameraActions = {},
 ) {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false })
   if (!context) return
   const renderer = new WebGLRenderer({ canvas, context })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  let nativeRate = 1
+  let renderRate = 1
+  let frameCost = 8
+  let measured = 0
   host.append(canvas)
 
   const scene = new Scene()
   scene.background = new Color(0x2b2b2b)
-  scene.add(new HemisphereLight(0xfbfbfb, 0x8f8f8f, 2))
-  const sun = new DirectionalLight(0xefefef, 2.1)
+  scene.add(new HemisphereLight(0xf2f8ff, 0x887963, 2.25))
+  const sun = new DirectionalLight(0xfff0ce, 2.2)
   sun.position.set(-4, 8, 3)
   scene.add(sun)
 
   const camera = new OrthographicCamera(-4, 4, 3, -3, 0.1, 700)
   const controls = new OrbitControls(camera, canvas)
+  controls.enabled = !onScale
   controls.enablePan = false
   controls.minPolarAngle = Math.PI * 0.22
   controls.maxPolarAngle = Math.PI * 0.39
@@ -93,13 +105,13 @@ export function mountGardenScene(
   const circle = new CircleGeometry(1, 24)
   const materials = new Map<number, Material>()
   const shadow = new MeshBasicMaterial({
-    color: 0x414141,
+    color: 0x374735,
     opacity: 0.105,
     transparent: true,
     depthWrite: false,
   })
   const waterMaterial = new MeshBasicMaterial({
-    color: 0x9e9e9e,
+    color: 0x93bbcf,
     transparent: true,
     depthWrite: false,
   })
@@ -143,6 +155,44 @@ export function mountGardenScene(
   const planter = new Group()
   planter.add(bed, plants, water)
   scene.add(forest.root, overview.root, planter)
+  const world = onScale
+    ? makeWorldCamera(
+        canvas,
+        draw,
+        (scale) => {
+          onScale(scale)
+          updateAnimation()
+        },
+        actions,
+      )
+    : null
+  if (world) scene.add(world.horizon, world.spaceScene)
+  let overviewCount = -1
+  const regionalSky = new Color()
+  const upperSky = new Color(0x567889)
+  let blendTargets: [WebGLRenderTarget, WebGLRenderTarget] | null = null
+  const compositeScene = new Scene()
+  const compositeCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 2)
+  compositeCamera.position.z = 1
+  const compositeGeometry = new PlaneGeometry(2, 2)
+  const composite = new ShaderMaterial({
+    vertexShader: `varying vec2 pixel; void main() { pixel = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `
+      varying vec2 pixel;
+      uniform float blend;
+      uniform sampler2D ground;
+      uniform sampler2D sky;
+      void main() {
+        gl_FragColor = mix(texture2D(ground,pixel),texture2D(sky,pixel),blend);
+        #include <colorspace_fragment>
+      }`,
+    uniforms: {
+      blend: { value: 0 },
+      ground: { value: null },
+      sky: { value: null },
+    },
+  })
+  compositeScene.add(new Mesh(compositeGeometry, composite))
 
   // The three layers read as timber, sod, and soil from every camera angle.
   for (let layer = 0; layer < 3; layer++) {
@@ -155,19 +205,19 @@ export function mountGardenScene(
       [5.27 + layer * 0.16, 0.01, 4.04 + layer * 0.16],
     )
   }
-  piece(bed, box, 0x656565, [0, -0.44, 0], [5.15, 0.29, 3.82])
-  piece(bed, box, 0x909090, [0, -0.29, 0], [5.22, 0.13, 3.89])
+  piece(bed, box, 0x67533b, [0, -0.44, 0], [5.15, 0.29, 3.82])
+  piece(bed, box, 0x8c7551, [0, -0.29, 0], [5.22, 0.13, 3.89])
   const sod = piece(bed, box, bedMoss[0], [0, -0.19, 0], [5.13, 0.12, 3.8])
-  piece(bed, box, 0x505050, [0, -0.12, 0], [4.52, 0.18, 3.24])
+  piece(bed, box, 0x534232, [0, -0.12, 0], [4.52, 0.18, 3.24])
 
   for (const side of [-1, 1]) {
-    piece(bed, box, 0x939393, [0, -0.015, side * 1.66], [4.83, 0.26, 0.21])
-    piece(bed, box, 0xa0a0a0, [side * 2.31, -0.015, 0], [0.21, 0.26, 3.15])
+    piece(bed, box, 0x92724d, [0, -0.015, side * 1.66], [4.83, 0.26, 0.21])
+    piece(bed, box, 0x9b7a53, [side * 2.31, -0.015, 0], [0.21, 0.26, 3.15])
     for (const end of [-1, 1]) {
       piece(
         bed,
         box,
-        0xb1b1b1,
+        0xb59b71,
         [side * 2.33, 0.018, end * 1.68],
         [0.28, 0.32, 0.28],
       )
@@ -176,7 +226,7 @@ export function mountGardenScene(
       piece(
         bed,
         box,
-        row % 2 ? 0x707070 : 0x666666,
+        row % 2 ? 0x6b503e : 0x644735,
         [-1.97 + row * 0.72, -0.018, side * (0.96 + (row % 3) * 0.14)],
         [0.46, 0.022, 0.028],
       ).rotation.y = side * 0.09
@@ -187,7 +237,7 @@ export function mountGardenScene(
     const right = index % 2 === 0
     const x = (right ? 1 : -1) * (1.75 + (index % 4) * 0.14)
     const z = -1.38 + ((index * 11) % 25) * 0.113
-    const tint = [0x828282, 0x9e9e9e, 0x8b8b8b][index % 3]
+    const tint = [0x74854e, 0x93bbcf, 0x8e9871][index % 3]
     piece(
       bed,
       stone,
@@ -207,7 +257,7 @@ export function mountGardenScene(
       piece(
         bed,
         leaf,
-        blade === 0 ? 0x858585 : 0x999999,
+        blade === 0 ? 0x74884e : 0x9da15f,
         [x + blade * 0.047, -0.11 + (1 - Math.abs(blade)) * 0.02, z],
         [0.022, 0.075, 0.026],
       ).rotation.z = blade * -0.43
@@ -287,7 +337,7 @@ export function mountGardenScene(
       piece(
         plantGroup,
         leaf,
-        variety === 'Chamomile' ? 0x9d9d9d : 0x5a5a5a,
+        variety === 'Chamomile' ? 0xd8ad55 : 0x604836,
         [0, height, 0],
         [0.078, 0.049, 0.078],
       )
@@ -354,19 +404,104 @@ export function mountGardenScene(
     piece(
       bed,
       leaf,
-      slot % 2 ? 0x5a5a5a : 0x626262,
+      slot % 2 ? 0x604836 : 0x745746,
       [x, -0.045, z],
       [0.36, 0.072, 0.23],
     )
-    piece(bed, box, 0x3f3f3f, [x, -0.01, z + 0.27], [0.36, 0.014, 0.025])
+    piece(bed, box, 0x493727, [x, -0.01, z + 0.27], [0.36, 0.014, 0.025])
   })
 
   let paintFrame: number | null = null
 
+  function selectLayer(layer: 'local' | 'regions' | 'orbit') {
+    if (!world) return camera
+    const local = layer === 'local'
+    const regional = layer === 'regions'
+    if (regional && overviewCount !== (view?.count ?? 0)) {
+      overviewCount = view?.count ?? 0
+      overview.place(overviewCount)
+    }
+    const curvature = world.curvature()
+    world.spaceScene.visible = layer === 'orbit'
+    world.horizon.visible = local
+    scene.background = local
+      ? world.sky
+      : regional
+        ? regionalSky.copy(world.sky).lerp(upperSky, curvature)
+        : world.farSky
+    scene.fog = local ? world.fog : null
+    overview.root.visible = regional
+    if (regional) overview.curvature(curvature)
+    forest.root.visible = local && Boolean(view)
+    planter.visible = local && (!view || view.grove === 0)
+    return local
+      ? world.camera
+      : regional
+        ? world.regionalCamera
+        : world.orbitCamera
+  }
+
+  function blend(
+    near: 'local' | 'regions',
+    far: 'regions' | 'orbit',
+    weight: number,
+  ) {
+    const ratio = Math.min(renderRate, 1.35)
+    const width = Math.max(1, Math.round(host.clientWidth * ratio))
+    const height = Math.max(1, Math.round(host.clientHeight * ratio))
+    blendTargets ??= [
+      new WebGLRenderTarget(width, height, { samples: 2 }),
+      new WebGLRenderTarget(width, height, { samples: 2 }),
+    ]
+    for (const [index, layer] of [near, far].entries()) {
+      const pass = blendTargets[index]
+      pass.setSize(width, height)
+      renderer.setRenderTarget(pass)
+      renderer.render(scene, selectLayer(layer))
+    }
+    renderer.setRenderTarget(null)
+    composite.uniforms.blend.value = weight
+    composite.uniforms.ground.value = blendTargets[0].texture
+    composite.uniforms.sky.value = blendTargets[1].texture
+    renderer.render(compositeScene, compositeCamera)
+  }
+
   function render() {
     if (paintFrame !== null) cancelAnimationFrame(paintFrame)
     paintFrame = null
-    renderer.render(scene, camera)
+    const started = performance.now()
+    if (!world) renderer.render(scene, camera)
+    else {
+      const { regions, space } = world.layers()
+      if (space > 0 && space < 1) blend('regions', 'orbit', space)
+      else if (regions > 0 && regions < 1) blend('local', 'regions', regions)
+      else
+        renderer.render(
+          scene,
+          selectLayer(
+            space === 1 ? 'orbit' : regions === 1 ? 'regions' : 'local',
+          ),
+        )
+    }
+    if (world && inView && ambient) {
+      frameCost = frameCost * 0.91 + (performance.now() - started) * 0.09
+      if (++measured === 30) {
+        measured = 0
+        const desired =
+          frameCost > 20
+            ? renderRate * 0.89
+            : frameCost < 9
+              ? renderRate + 0.1
+              : renderRate
+        const resolution = Math.min(nativeRate, Math.max(0.85, desired))
+        if (Math.abs(resolution - renderRate) >= 0.075) {
+          renderRate = resolution
+          renderer.setPixelRatio(renderRate)
+          world.pixels(renderRate)
+          draw()
+        }
+      }
+    }
   }
 
   function draw() {
@@ -433,27 +568,21 @@ export function mountGardenScene(
   let clock = 0
   let lastFrame: number | null = null
   let animation: number | null = null
-  let introduction: number | null = null
   let forestReveal: number | null = null
   let revealPoints: Point[] = []
   const bedTarget = new Vector3(clearing.x, 0.91, clearing.z)
   const wideTarget = new Vector3(0, 0.48, -0.9)
   const cameraOffset = new Vector3(12.5, 25, 33)
   const target = new Vector3()
-  const overviewOffset = new Vector3(-141, 171, 101)
-  function overviewSpan(count: number) {
-    const extent = overviewExtent(count)
-    return Math.max(count >= 500 ? overviewExtent(5000) : 24, extent)
-  }
-
+  const overviewOffset = new Vector3(49, 295, 166)
   function resize() {
     const { clientWidth: width, clientHeight: height } = host
     if (!width || !height) return
     const aspect = width / height
     const vertical = view?.overview
       ? Math.max(
-          15 + overviewSpan(view.count) * 0.28,
-          (26 + overviewSpan(view.count) * 0.4) / aspect,
+          overviewExtent(view.count) * 0.91 + 5,
+          (overviewExtent(view.count) * 1.14 + 5) / aspect,
         )
       : view
         ? Math.max(14.4, 22.2 / aspect)
@@ -463,7 +592,16 @@ export function mountGardenScene(
     camera.top = vertical
     camera.bottom = -vertical
     camera.updateProjectionMatrix()
+    nativeRate = Math.min(
+      window.devicePixelRatio || 1,
+      2,
+      Math.sqrt(3650000 / (width * height)),
+    )
+    renderRate = nativeRate
+    renderer.setPixelRatio(renderRate)
     renderer.setSize(width, height, false)
+    world?.pixels(renderRate)
+    world?.resize(aspect)
     draw()
   }
 
@@ -483,8 +621,7 @@ export function mountGardenScene(
   function resetCamera() {
     if (view) {
       if (view.overview) {
-        const extent = overviewExtent(view.count)
-        frameCamera(target.set(extent * 0.06, 1.7, -extent * 0.48), 1)
+        frameCamera(target.set(0, 1.7, 0), 1)
       } else if (view.close) frameCamera(bedTarget, closeZoom())
       else if (view.focus) {
         const { x, z, height = 1.15, zoom = 0.91 } = view.focus
@@ -510,12 +647,6 @@ export function mountGardenScene(
     }
   }
 
-  function stopIntroduction() {
-    if (introduction === null) return
-    introduction = null
-    resetCamera()
-  }
-
   function stopForestReveal() {
     if (forestReveal === null) return false
     forestReveal = null
@@ -535,16 +666,8 @@ export function mountGardenScene(
       lastFrame = now
       if (ambient) {
         clock += Math.min(65, elapsed) / 1000
-        forest.animate(clock)
-      }
-      if (introduction !== null) {
-        const t = Math.min(1, (now - introduction) / 1280)
-        const ease = t * t * (3 - 2 * t)
-        frameCamera(
-          target.copy(bedTarget).lerp(wideTarget, ease),
-          closeZoom() ** (1 - ease),
-        )
-        if (t === 1) introduction = null
+        if (!world || world.layers().regions < 1) forest.animate(clock)
+        world?.animate(clock)
       }
       if (forestReveal !== null) {
         const t = Math.min(1, (now - forestReveal) / 660)
@@ -559,10 +682,10 @@ export function mountGardenScene(
   function updateAnimation() {
     const running =
       view &&
-      !view.overview &&
+      (world || !view.overview) &&
       inView &&
       !document.hidden &&
-      (ambient || introduction !== null || forestReveal !== null)
+      (ambient || forestReveal !== null)
     if (running && animation === null)
       animation = requestAnimationFrame(animate)
     if (!running && animation !== null) {
@@ -588,7 +711,7 @@ export function mountGardenScene(
   resetCamera()
   resize()
   const observer = new ResizeObserver(() => {
-    const close = view && (view.close || view.focus) && introduction === null
+    const close = view && (view.close || view.focus)
     const zoom = close ? camera.zoom / (camera.top / 3.8) : 1
     resize()
     if (close) {
@@ -604,22 +727,13 @@ export function mountGardenScene(
   })
   visibility.observe(host)
   controls.addEventListener('change', draw)
-  function interruptIntroduction() {
-    introduction = null
-    updateAnimation()
-  }
-  controls.addEventListener('start', interruptIntroduction)
   canvas.addEventListener('webglcontextlost', onContextLost)
   document.addEventListener('visibilitychange', updateAnimation)
 
   return {
-    setView(
-      index: number,
-      growth: number,
-      next: ForestView | null,
-      intro: boolean,
-    ) {
+    setView(index: number, growth: number, next: ForestView | null) {
       const changedPlace =
+        view?.visit !== next?.visit ||
         view?.overview !== next?.overview ||
         view?.grove !== next?.grove ||
         view?.close !== next?.close ||
@@ -628,14 +742,13 @@ export function mountGardenScene(
       const changedGrowth = next
         ? view?.count !== next.count
         : shownGrowth !== growth || shownBed !== index
-      if (!changedPlace && !changedGrowth && !intro) return
+      if (!changedPlace && !changedGrowth) return
       clearReveal()
       stopForestReveal()
-      if (changedPlace) introduction = null
       overview.root.visible = Boolean(next?.overview)
       forest.root.visible = Boolean(next && !next.overview)
       planter.visible = !next || (next.grove === 0 && !next.overview)
-      if (next?.overview) {
+      if (!world && next?.overview) {
         if (!view?.overview || changedGrowth) overview.place(next.count)
       } else if (next) {
         if (view?.overview || view?.grove !== next.grove || changedGrowth) {
@@ -650,14 +763,10 @@ export function mountGardenScene(
       }
       view = next
       controls.maxZoom = next?.overview ? 3.3 : next ? 11.5 : 1.6
-      scene.background = new Color(next ? 0x262626 : 0x212121)
-      if (changedPlace || intro || (next?.overview && changedGrowth)) {
-        if (intro) {
-          introduction = performance.now()
-          frameCamera(bedTarget, closeZoom())
-        } else {
-          resetCamera()
-        }
+      world?.setView(next, changedPlace || shownBed === -1)
+      scene.background = new Color(next ? 0xb8cdd0 : 0xc1d2ca)
+      if (!world && (changedPlace || (next?.overview && changedGrowth))) {
+        resetCamera()
         resize()
       }
       draw()
@@ -665,7 +774,7 @@ export function mountGardenScene(
     },
     setMotion(enabled: boolean, reduce: boolean) {
       ambient = enabled && !reduce
-      if (!ambient) stopIntroduction()
+      world?.reduceMotion(reduce)
       if (reduce) {
         clearReveal()
         stopForestReveal()
@@ -691,13 +800,22 @@ export function mountGardenScene(
       forestReveal = performance.now()
       updateAnimation()
     },
+    revealArrivals(points: Point[]) {
+      if (!view || view.overview) return
+      revealPoints = points
+      forestReveal = performance.now()
+      updateAnimation()
+    },
     stopReveal() {
       const hadForestReveal = stopForestReveal()
       if (clearReveal() || hadForestReveal) draw()
       updateAnimation()
     },
     moveCamera(action: CameraAction) {
-      stopIntroduction()
+      if (world) {
+        world.move(action)
+        return
+      }
       if (action === 'reset') resetCamera()
       if (action === 'left' || action === 'right') {
         camera.position.sub(controls.target)
@@ -728,7 +846,9 @@ export function mountGardenScene(
       document.removeEventListener('visibilitychange', updateAnimation)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       controls.removeEventListener('change', draw)
-      controls.removeEventListener('start', interruptIntroduction)
+      world?.dispose()
+      overview.dispose()
+      forest.dispose()
       controls.dispose()
       for (const geometry of [box, stone, leaf, stem, circle])
         geometry.dispose()
@@ -738,6 +858,9 @@ export function mountGardenScene(
       renderer.dispose()
       if (!context.isContextLost()) renderer.forceContextLoss()
       canvas.remove()
+      blendTargets?.forEach((target) => target.dispose())
+      compositeGeometry.dispose()
+      composite.dispose()
     },
   }
 }

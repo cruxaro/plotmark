@@ -6,7 +6,20 @@ import {
   groveWildlife,
   treeDiscoveries,
 } from '../src/forest'
-import { overviewExtent, overviewTrees } from '../src/landscape'
+import {
+  grovePosition,
+  mapRegion,
+  mapSite,
+  overviewExtent,
+  overviewHeight,
+  overviewTrees,
+  surveyExtent,
+  territoryDistance,
+  territoryEdge,
+  waterMargin,
+  worldRiver,
+} from '../src/landscape'
+import { siteById, worldScale, zoomLimits } from '../src/world-progress'
 import {
   groveRegion,
   regionGrove,
@@ -76,5 +89,69 @@ describe('forest journey', () => {
     expect(
       samples.every((tree) => tree.distance <= overviewExtent(100_000)),
     ).toBe(true)
+  })
+})
+
+describe('connected territory', () => {
+  it('unlocks a broad band in all directions with a constant survey camera through 5,000', () => {
+    const stages = [18, 100, 250, 500, 1000, 2500, 5000, 10000]
+    for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+      for (const [i, stage] of stages.entries()) {
+        if (!i) continue
+        const before = territoryEdge(stage - 1, angle)
+        const after = territoryEdge(stage, angle)
+        expect(after).toBeGreaterThan(before * 1.22)
+        const middle = (before + after) / 2
+        expect(
+          territoryDistance(Math.cos(angle) * middle, Math.sin(angle) * middle),
+        ).toBeGreaterThan(overviewExtent(stage - 1))
+        expect(
+          territoryDistance(Math.cos(angle) * middle, Math.sin(angle) * middle),
+        ).toBeLessThan(overviewExtent(stage))
+      }
+    }
+    expect(new Set([100, 500, 2500, 5000].map(surveyExtent)).size).toBe(1)
+    expect(overviewExtent(10001)).toBeGreaterThan(overviewExtent(10000))
+  })
+
+  it('anchors the bed, earlier trees and marked habitats to the same map', () => {
+    expect(mapRegion(regions[0])).toEqual({ x: 0, z: 0 })
+    const original = overviewTrees(500)
+      .slice(0, 24)
+      .map(({ x, z }) => ({ x, z }))
+    expect(
+      overviewTrees(700)
+        .slice(0, 24)
+        .map(({ x, z }) => ({ x, z })),
+    ).toEqual(original)
+    expect(overviewHeight(0, 0, 100)).toBe(overviewHeight(0, 0, 5000))
+    const lake = grovePosition(30)
+    expect(lake.x).toBe(worldRiver(lake.z))
+    expect(waterMargin(lake.x, lake.z)).toBeLessThan(0)
+    for (const id of [
+      'cottage',
+      'tractor',
+      'dolphin',
+      'puffins',
+      'lions',
+    ] as const) {
+      const site = siteById(id)!
+      const point = mapSite(site)
+      expect(territoryDistance(point.x, point.z)).toBeLessThan(
+        overviewExtent(site.at),
+      )
+    }
+  })
+
+  it('moves from the garden through the valley, regions and orbit before space', () => {
+    for (const [zoom, name] of [
+      [0, 'Garden'],
+      [zoomLimits.valley, 'Valley'],
+      [zoomLimits.regions, 'Regions'],
+      [zoomLimits.orbit, 'Orbit'],
+      [zoomLimits.space, 'Space'],
+      [zoomLimits.far, 'Space'],
+    ] as const)
+      expect(worldScale(zoom)).toBe(name)
   })
 })

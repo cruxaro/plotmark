@@ -15,6 +15,7 @@ import { TaskRow } from './components/TaskRow'
 import { TaskSearch } from './components/TaskSearch'
 import { completionMessage } from './garden'
 import { forestArrival } from './forest'
+import { discoveryAt, type SiteId } from './world-progress'
 import { useToday, useWorkspace, useWrite } from './hooks'
 import { db } from './storage'
 import {
@@ -37,10 +38,27 @@ const pages = [
   { id: 'progress', label: 'Progress' },
 ] as const
 
-type Feedback = { message: string; undo?: { id: string; token: string } }
+type Feedback = {
+  message: string
+  undo?: { id: string; token: string }
+  discovery?: SiteId
+}
+const appearances = ['system', 'light', 'dark'] as const
+type Appearance = (typeof appearances)[number]
+
+function savedAppearance(): Appearance {
+  try {
+    const value = localStorage.getItem('plotmark-appearance')
+    if (value === 'light' || value === 'dark') return value
+  } catch {
+    // The live session can still use any of the appearances.
+  }
+  return 'system'
+}
 type TaskFocus = { id: string; pinned?: boolean }
 
 export function App() {
+  const [appearance, setAppearance] = useState(savedAppearance)
   const [location, setLocation] = useState(() => window.location.hash)
   const [path, query] = location.slice(2).split('?')
   const page = path === 'garden' || path === 'progress' ? path : 'tasks'
@@ -82,6 +100,15 @@ export function App() {
     .filter(isPinned)
     .sort((a, b) => a.pinnedAt! - b.pinnedAt!)
   const unpinned = activeTasks.filter((task) => !isPinned(task))
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.appearance = appearance
+    try {
+      localStorage.setItem('plotmark-appearance', appearance)
+    } catch {
+      // The document still reflects the selected appearance.
+    }
+  }, [appearance])
 
   const focusTasks = useCallback(
     () => tasksHeading.current?.focus({ preventScroll: true }),
@@ -204,11 +231,15 @@ export function App() {
       const result = await db.completeTask(task.id)
       if (!result) return
       const arrival = forestArrival(result.count - 1, result.count)
+      const discovery = discoveryAt(result.count)
       setFeedback({
-        message: arrival
-          ? `Task completed. ${arrival}`
-          : completionMessage(result.count),
+        message: discovery
+          ? `Task completed. New discovery: ${discovery.name}.`
+          : arrival
+            ? `Task completed. ${arrival}`
+            : completionMessage(result.count),
         undo: { id: task.id, token: result.token },
+        discovery: discovery?.id,
       })
     }, 'Couldn’t complete the task. Try its completion button again.')
   }
@@ -245,7 +276,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-page={page}>
       <header className="top-navigation">
         <nav className="primary-nav" aria-label="Workspace">
           {pages.map(({ id, label }) => (
@@ -258,6 +289,18 @@ export function App() {
             </a>
           ))}
           <button
+            type="button"
+            className="icon-button nav-search"
+            aria-label="Search tasks"
+            aria-keyshortcuts="Meta+K Control+K"
+            onClick={(event) => {
+              searchReturn.current = event.currentTarget
+              setSearchOpen(true)
+            }}
+          >
+            <Icon name="search" />
+          </button>
+          <button
             ref={journeyButton}
             type="button"
             className="icon-button journey-open"
@@ -267,6 +310,41 @@ export function App() {
           >
             <span aria-hidden="true">ⓘ</span>
           </button>
+          <details
+            className="appearance-menu"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.currentTarget.open = false
+                event.currentTarget.querySelector('summary')?.focus()
+              }
+            }}
+          >
+            <summary className="icon-button" aria-label="Appearance">
+              <span aria-hidden="true">◐</span>
+            </summary>
+            <div
+              className="appearance-options"
+              role="group"
+              aria-label="Interface appearance"
+            >
+              {appearances.map((mode) => (
+                <button
+                  className="text-button"
+                  aria-pressed={appearance === mode}
+                  key={mode}
+                  type="button"
+                  onClick={(event) => {
+                    setAppearance(mode)
+                    const details = event.currentTarget.closest('details')
+                    if (details) details.open = false
+                    details?.querySelector('summary')?.focus()
+                  }}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </details>
         </nav>
       </header>
       <main className={`workspace workspace-${page}`}>
@@ -284,21 +362,6 @@ export function App() {
                 })}
               </time>
             </div>
-            <button
-              type="button"
-              className="button secondary search-open"
-              aria-label="Search tasks"
-              aria-keyshortcuts="Meta+K Control+K"
-              onClick={(event) => {
-                searchReturn.current = event.currentTarget
-                setSearchOpen(true)
-              }}
-            >
-              <Icon name="search" width="17" height="17" /> Search{' '}
-              <kbd>
-                {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}
-              </kbd>
-            </button>
           </header>
           <section className="tasks" aria-labelledby="tasks">
             <QuickAdd disabled={!ready} onAdd={() => setView('Open')} />
@@ -342,6 +405,14 @@ export function App() {
               <p role="status" aria-atomic="true">
                 {feedback?.message}
               </p>
+              {feedback?.discovery && (
+                <a
+                  className="text-button"
+                  href={`#/garden?region=site:${feedback.discovery}`}
+                >
+                  Visit
+                </a>
+              )}
               {feedback?.undo && (
                 <button
                   id="undo-completion"
@@ -386,7 +457,7 @@ export function App() {
         </div>
         {page === 'garden' && (
           <>
-            <header className="workspace-heading">
+            <header className="workspace-heading visually-hidden">
               <h1 id="garden" tabIndex={-1}>
                 Garden
               </h1>

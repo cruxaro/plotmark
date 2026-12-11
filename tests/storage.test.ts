@@ -233,3 +233,27 @@ it('indexes the v1.1 timeline without changing saved tasks or watered growth', a
     record: states[1],
   })
 })
+
+it('claims earned discoveries once across tabs without changing the ledger', async () => {
+  const id = await db.addTask(draft)
+  await db.completeTask(id)
+  const other = new PlotmarkDatabase(db.name)
+  const candidates = [
+    { id: 'first', at: 1 },
+    { id: 'future', at: 2 },
+  ]
+  try {
+    const results = await Promise.all([
+      db.claimArrivals(candidates),
+      other.claimArrivals(candidates),
+    ])
+    expect(results.flat()).toEqual(['first'])
+    await db.reopenTask(id)
+    expect(await db.claimArrivals(candidates)).toEqual([])
+    await db.completeTask(id)
+    expect(await other.claimArrivals(candidates)).toEqual([])
+    expect(await db.growth.count()).toBe(1)
+  } finally {
+    other.close()
+  }
+})

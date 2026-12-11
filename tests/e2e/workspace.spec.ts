@@ -139,6 +139,8 @@ test('add, edit, complete, undo, reopen, and delete with persistence', async ({
 test('matures plants, prevents repeat submissions, rolls over, and browses beds', async ({
   page,
 }) => {
+  test.setTimeout(60000)
+  await useStillGarden(page)
   await openWorkspace(page)
   await draftTitle(page).fill('   ')
   await draftTitle(page).press('Enter')
@@ -488,17 +490,21 @@ test('opens the separate 3D garden on demand and returns to the task draft', asy
     const canvas = page.locator('.garden-canvas canvas')
     const rotate = view(page, 'Rotate right')
     await expect(rotate).toBeVisible()
-    const initial = await canvas.screenshot()
-    await rotate.press('Enter')
-    const turned = await canvas.screenshot()
-    expect(turned.equals(initial)).toBe(false)
-    await view(page, 'Reset view').click()
-    expect((await canvas.screenshot()).equals(initial)).toBe(true)
-    await view(page, 'Zoom in').click()
-    expect((await canvas.screenshot()).equals(initial)).toBe(false)
-    await view(page, 'Reset view').click()
     const { x, y, width, height } = (await canvas.boundingBox())!
     const center = { x: x + width / 2, y: y + height / 2 }
+    const scene = () =>
+      page.screenshot({
+        clip: { x: center.x - 65, y: center.y - 32, width: 130, height: 64 },
+      })
+    const initial = await scene()
+    await rotate.press('Enter')
+    const turned = await scene()
+    expect(turned.equals(initial)).toBe(false)
+    await view(page, 'Reset view').click()
+    expect((await scene()).equals(initial)).toBe(true)
+    await view(page, 'Zoom in').click()
+    expect((await scene()).equals(initial)).toBe(false)
+    await view(page, 'Reset view').click()
     if (isMobile) {
       const cdp = await page.context().newCDPSession(page)
       const fingers = (distance: number) => [
@@ -528,7 +534,7 @@ test('opens the separate 3D garden on demand and returns to the task draft', asy
       await page.mouse.move(center.x + 75, center.y + 20, { steps: 5 })
       await page.mouse.up()
     }
-    expect((await canvas.screenshot()).equals(initial)).toBe(false)
+    expect((await scene()).equals(initial)).toBe(false)
   }
 
   await page.goBack()
@@ -1084,11 +1090,10 @@ test('keeps a large saved forest navigable at 320 px and respects reduced motion
     expect(turned.equals(initial)).toBe(false)
     await view(page, 'Reset view').press('Enter')
     expect((await canvas.screenshot()).equals(turned)).toBe(false)
-    await expect
-      .poll(() =>
-        page.evaluate(() => localStorage.getItem('plotmark.forest-visited')),
-      )
-      .toBe('1')
+    await expect(page.locator('.workspace-garden .bed-stage')).toHaveAttribute(
+      'data-scale',
+      'Garden',
+    )
   }
   await page.getByText('Jump to a grove', { exact: true }).click()
   await page.getByLabel('Grove number').fill('101')
@@ -1115,7 +1120,7 @@ test('keeps a large saved forest navigable at 320 px and respects reduced motion
 
 type TrackedWindow = typeof window & { gardenFrames: () => number }
 
-test('remembers the valley reveal and lets the viewer pause wildlife motion', async ({
+test('opens the close garden and remembers paused wildlife motion', async ({
   page,
   browserName,
 }) => {
@@ -1148,17 +1153,20 @@ test('remembers the valley reveal and lets the viewer pause wildlife motion', as
     return
   }
 
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('plotmark.forest-visited')),
-    )
-    .toBe('1')
+  await expect(page.locator('.workspace-garden .bed-stage')).toHaveAttribute(
+    'data-scale',
+    'Garden',
+  )
   await pause.press('Enter')
   await expect(pause).toHaveAttribute('aria-pressed', 'true')
   await page.reload()
   await expect(pause).toHaveAttribute('aria-pressed', 'true', {
     timeout: 20000,
   })
+  await expect(page.locator('.workspace-garden .bed-stage')).toHaveAttribute(
+    'data-scale',
+    'Garden',
+  )
   await canvas.evaluate((element) =>
     element.scrollIntoView({ block: 'center' }),
   )

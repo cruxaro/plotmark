@@ -1,6 +1,7 @@
-import { memo } from 'react'
+import { memo, useId } from 'react'
 import {
   clearing,
+  sitePoint,
   groveWildlife,
   groveTrees,
   riverWidth,
@@ -12,23 +13,29 @@ import {
   type Resident,
 } from '../forest'
 import {
-  overviewBank,
+  coast,
+  creek,
+  mapRegion,
   overviewExtent,
-  overviewRiver,
-  overviewRiverWidth,
   overviewTrees,
+  territoryEdge,
+  tributary,
+  worldRiver,
+  worldRiverWidth,
 } from '../landscape'
+import { unlockedRegions } from '../regions'
+import { discoveriesIn } from '../world-progress'
 import type { ForestView } from './garden-renderer'
 
 const treeColors = {
-  Oak: '#8a8a8a',
-  Birch: '#a7a7a7',
-  Pine: '#6d6d6d',
-  Willow: '#676767',
-  Alder: '#909090',
-  Fir: '#474747',
-  Cedar: '#555555',
-  Yew: '#424242',
+  Oak: '#608348',
+  Birch: '#bd9f5c',
+  Pine: '#507853',
+  Willow: '#6c9055',
+  Alder: '#929e58',
+  Fir: '#3e684c',
+  Cedar: '#526a43',
+  Yew: '#3e6850',
 }
 
 const OverviewStill = memo(function OverviewStill({
@@ -36,59 +43,79 @@ const OverviewStill = memo(function OverviewStill({
 }: {
   count: number
 }) {
+  const clip = useId()
   const extent = overviewExtent(count)
-  const samples = Array.from(
-    { length: 82 },
-    (_, index) => (index * extent) / 81,
-  )
-  const plot = (x: number, distance: number) => ({
-    x: 125 + x * 0.92 + distance * 0.64,
-    y: 100 + x * 0.21 - distance * 0.43,
-  })
-  const polygon = (points: { x: number; y: number }[]) =>
-    points.map(({ x, y }) => x + ',' + y).join(' ')
-  const shape = (boundary: (distance: number, side: number) => number) => [
-    ...samples.map((d) => plot(boundary(d, -1), d)),
-    ...samples.toReversed().map((d) => plot(boundary(d, 1), d)),
-  ]
-  const borders = shape(overviewBank)
-  const [minX, maxX] = [
-    Math.min(...borders.map((point) => point.x)),
-    Math.max(...borders.map((point) => point.x)),
-  ]
-  const [minY, maxY] = [
-    Math.min(...borders.map((point) => point.y)),
-    Math.max(...borders.map((point) => point.y)),
-  ]
-  const area = [minX - 8, minY - 8, maxX - minX + 16, maxY - minY + 16].join(
-    ' ',
-  )
-  const dots = overviewTrees(count)
-    .map(({ x, distance, size }) => {
-      const p = plot(x, distance)
-      return `M${p.x.toFixed(1)} ${p.y.toFixed(1)}l.02 0m0-1v${(size * 1.24).toFixed(1)}`
-    })
-    .join('')
+  const delta = extent * 1.16
+  const air = [-delta, -delta, delta * 2, delta * 2].join(' ')
+  const outline = Array.from({ length: 120 }, (_, i) => {
+    const angle = (i / 120) * Math.PI * 2
+    const edge = territoryEdge(count, angle)
+    return `${Math.cos(angle) * edge},${Math.sin(angle) * edge}`
+  }).join(' ')
+  const stream = (from: number, to: number, x: (z: number) => number) =>
+    Array.from({ length: 96 }, (_, i) => {
+      const z = from + ((to - from) * i) / 95
+      return `${x(z)},${z}`
+    }).join(' ')
+  const river = stream(-delta, delta, (z) => worldRiver(z) - worldRiverWidth(z))
+    .split(' ')
+    .concat(
+      stream(-delta, delta, (z) => worldRiver(z) + worldRiverWidth(z))
+        .split(' ')
+        .reverse(),
+    )
+    .join(' ')
+  const shore = `${stream(-delta, delta, coast)} ${delta},${delta} ${delta},${-delta}`
+  const trees = overviewTrees(count)
   return (
-    <svg className="forest-still-art" aria-hidden="true" viewBox={area}>
-      <polygon
-        points={polygon(borders)}
-        fill="#646464"
-        stroke="#898989"
-        strokeWidth="1.6"
-      />
-      <polygon
-        points={polygon(
-          shape((d, side) => overviewRiver(d) + side * overviewRiverWidth(d)),
-        )}
-        fill="#c4c4c4"
-      />
-      <path
-        d={dots}
-        stroke="#303030"
-        strokeWidth="1.14"
-        strokeLinecap="round"
-      />
+    <svg className="forest-still-art" aria-hidden="true" viewBox={air}>
+      <defs>
+        <clipPath id={clip}>
+          <polygon points={outline} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        <polygon points={outline} fill="#86a369" />
+        <polygon points={shore} fill="#659aa9" />
+        <polyline
+          points={stream(-delta, -36, tributary)}
+          fill="none"
+          stroke="#80abba"
+          strokeWidth="2.9"
+        />
+        <polyline
+          points={stream(42, delta, creek)}
+          fill="none"
+          stroke="#80abba"
+          strokeWidth="2.3"
+        />
+        <polygon points={river} fill="#80abba" />
+        <path
+          d={trees
+            .map(
+              ({ x, z, size }) =>
+                `M${x.toFixed(2)} ${z.toFixed(2)}v-${(size * 1.48).toFixed(2)}`,
+            )
+            .join('')}
+          stroke="#3f6c50"
+          strokeWidth="1.56"
+          strokeLinecap="round"
+        />
+        {unlockedRegions(count).map((region) => {
+          const { x, z } = mapRegion(region)
+          return (
+            <circle
+              key={region.id}
+              cx={x}
+              cy={z}
+              r={region.id === 'trailhead' ? 2.8 : 1.85}
+              fill="#f5dfa2"
+              stroke="#56744d"
+              strokeWidth=".6"
+            />
+          )
+        })}
+      </g>
     </svg>
   )
 })
@@ -243,6 +270,33 @@ export function ForestStill({ view }: { view: ForestView }) {
           fill="none"
         />
       )}
+      {discoveriesIn(count, grove)
+        .filter((site) => !('animal' in site))
+        .map((site) => {
+          const { x, z } = sitePoint(site.id, grove)
+          const p = plot(x, z)
+          return (
+            <g key={site.id} transform={`translate(${p.x}, ${p.y})`}>
+              {site.id === 'field' ||
+              site.id === 'tractor' ||
+              site.id === 'orchard' ? (
+                <path
+                  d="M-11 4L1 9 12 1 0-4Z"
+                  fill="#ad9964"
+                  stroke="#6f654b"
+                  strokeWidth="1.3"
+                />
+              ) : (
+                <path
+                  d="M-8 5V-3L0-10 9-4V4L1 8Z"
+                  fill="#b78861"
+                  stroke="#665445"
+                  strokeWidth="1.6"
+                />
+              )}
+            </g>
+          )
+        })}
     </svg>
   )
 }

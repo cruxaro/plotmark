@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { groveTree } from '../forest'
+import { groveTree, sitePoint } from '../forest'
 import { bedGrowth } from '../garden'
 import { currentStage, discoveries, journeyStages } from '../journey'
 import { regionGrove, regions, type Destination } from '../regions'
@@ -7,6 +7,7 @@ import { BedArt } from './BedArt'
 import { ForestStill } from './ForestStill'
 import { GardenScene } from './GardenScene'
 import { Icon } from './Icon'
+import { siteById, type SiteId } from '../world-progress'
 
 export function Journey({
   count,
@@ -19,6 +20,8 @@ export function Journey({
 }) {
   const current = currentStage(count)
   const [selected, select] = useState(current)
+  const [discoveryId, selectDiscovery] = useState<SiteId | null>(null)
+  const selectedSite = discoveryId && siteById(discoveryId)
   const frame = useRef<HTMLDialogElement>(null)
   const gesture = useRef<{ x: number; y: number } | null>(null)
   const stage = journeyStages[selected]
@@ -26,10 +29,18 @@ export function Journey({
   const status =
     selected === current ? 'Current' : stage.at <= count ? 'Reached' : 'Ahead'
   const nextDiscoveries = discoveries.filter(
-    ({ at }) => at > stage.at && (!next || at < next.at),
+    ({ at }) => at >= stage.at && (!next || at < next.at),
   )
   const toNext = next && Math.max(0, next.at - count)
   const art = useMemo(() => {
+    if (selectedSite)
+      return {
+        grove: selectedSite.grove,
+        count: selectedSite.at,
+        close: false,
+        focus: sitePoint(selectedSite.id, selectedSite.grove),
+        overview: false,
+      }
     if (stage.preview === 'bed') return null
     const region =
       regions.find((region) => region.id === stage.visit) ?? regions[0]
@@ -38,9 +49,9 @@ export function Journey({
       count: stage.at,
       close: false,
       focus: stage.preview === 'tree' ? groveTree(0, 0, 1) : null,
-      overview: stage.preview === 'overview',
+      overview: stage.at >= 100 || stage.preview === 'overview',
     }
-  }, [stage])
+  }, [selectedSite, stage])
   const bed = bedGrowth(stage.at, 0)
 
   useEffect(() => {
@@ -49,7 +60,13 @@ export function Journey({
     return () => dialog?.close()
   }, [])
 
+  function jump(index: number) {
+    select(index)
+    selectDiscovery(null)
+  }
+
   function move(direction: number) {
+    selectDiscovery(null)
     select((index) =>
       Math.max(0, Math.min(journeyStages.length - 1, index + direction)),
     )
@@ -103,7 +120,7 @@ export function Journey({
                   <button
                     type="button"
                     aria-current={index === selected ? 'step' : undefined}
-                    onClick={() => select(index)}
+                    onClick={() => jump(index)}
                   >
                     <span>{name}</span>
                     <span>
@@ -120,7 +137,7 @@ export function Journey({
               className="journey-stage-picker"
               aria-label="Jump to a stage"
               value={selected}
-              onChange={(event) => select(Number(event.target.value))}
+              onChange={(event) => jump(Number(event.target.value))}
             >
               {journeyStages.map(({ name, at }, index) => (
                 <option key={at} value={index}>
@@ -158,6 +175,33 @@ export function Journey({
                 </button>
               )}
             </div>
+            {selectedSite && (
+              <div className="journey-discovery-preview">
+                <div>
+                  <strong>
+                    {selectedSite.name} · {selectedSite.at.toLocaleString()}{' '}
+                    contributions
+                  </strong>
+                  <p>{selectedSite.description}</p>
+                </div>
+                {count >= selectedSite.at && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => onVisit(`site:${selectedSite.id}`)}
+                  >
+                    Visit {selectedSite.name}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => selectDiscovery(null)}
+                >
+                  Stage preview
+                </button>
+              </div>
+            )}
             <div
               className="journey-preview"
               onPointerDown={(event) => {
@@ -174,10 +218,13 @@ export function Journey({
                 preview
                 bed={0}
                 growth={bed}
-                description={stage.terrain + ' ' + stage.life}
+                description={
+                  selectedSite
+                    ? selectedSite.description
+                    : stage.terrain + ' ' + stage.life
+                }
                 reveal={null}
                 forest={art}
-                introduce={false}
                 paused
               >
                 {art ? (
@@ -245,14 +292,34 @@ export function Journey({
               >
                 <h4>Along the way</h4>
                 <ul>
-                  {nextDiscoveries.map(({ at, name }) => (
-                    <li key={at}>
-                      <span>{name}</span>
+                  {nextDiscoveries.map((item) => (
+                    <li key={item.name}>
                       <span>
-                        {count >= at
-                          ? 'Reached'
-                          : `${(at - count).toLocaleString()} to go`}
+                        {item.name} <small>· {item.at.toLocaleString()}</small>
                       </span>
+                      <span>
+                        {count >= item.at
+                          ? 'Reached'
+                          : `${(item.at - count).toLocaleString()} to go`}
+                      </span>
+                      {'id' in item && (
+                        <button
+                          className="text-button"
+                          type="button"
+                          aria-label={`Preview ${item.name}`}
+                          aria-pressed={discoveryId === item.id}
+                          onClick={() => {
+                            selectDiscovery(
+                              discoveryId === item.id ? null : item.id,
+                            )
+                            frame.current
+                              ?.querySelector('.journey-preview')
+                              ?.scrollIntoView({ block: 'nearest' })
+                          }}
+                        >
+                          Preview
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

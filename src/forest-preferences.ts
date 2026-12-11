@@ -1,25 +1,16 @@
-const visited = 'plotmark.forest-visited'
 const paused = 'plotmark.forest-motion-paused'
 
-export function forestPreference(preference: 'visited' | 'paused') {
+export function motionPaused() {
   try {
-    return (
-      localStorage.getItem(preference === 'visited' ? visited : paused) === '1'
-    )
+    return localStorage.getItem(paused) === '1'
   } catch {
     return false
   }
 }
 
-export function saveForestPreference(
-  preference: 'visited' | 'paused',
-  value: boolean,
-) {
+export function saveMotionPaused(value: boolean) {
   try {
-    localStorage.setItem(
-      preference === 'visited' ? visited : paused,
-      value ? '1' : '0',
-    )
+    localStorage.setItem(paused, value ? '1' : '0')
   } catch {
     // Viewing preferences are optional when browser storage is restricted.
   }

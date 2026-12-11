@@ -1,4 +1,5 @@
 import { GROWTH_PER_BED } from './garden'
+import { worldDiscoveries } from './world-progress'
 import { regions, type Destination } from './regions'
 
 type Stage = {
@@ -35,7 +36,7 @@ export const journeyStages: Stage[] = [
     at: GROWTH_PER_BED,
     name: trail.name,
     terrain: trail.detail,
-    life: 'Six mature plants and a swallow over the clearing.',
+    life: 'Six mature plants and a swallow over the clearing. A cottage and its dog arrive next.',
     explore: 'Pull back to the valley or return to the bed at Trailhead.',
     visit: trail.id,
   },
@@ -85,8 +86,7 @@ export const journeyStages: Stage[] = [
     name: highland.name,
     terrain: highland.detail,
     life: 'Older pines shelter an elk on the slope.',
-    explore:
-      'Open Forest overview to follow the river back to its first grove.',
+    explore: 'Look back toward Trailhead from the higher ground.',
     visit: highland.id,
   },
   {
@@ -94,8 +94,7 @@ export const journeyStages: Stage[] = [
     name: valley.name,
     terrain: valley.detail,
     life: 'Tall mature trees and a hawk above the second valley.',
-    explore:
-      'Look across both valleys, then follow the river back to Trailhead.',
+    explore: 'Explore the coast or follow the river inland.',
     visit: valley.id,
     preview: 'overview',
   },
@@ -113,13 +112,13 @@ export const journeyStages: Stage[] = [
     name: beyond.name,
     terrain: beyond.detail,
     life: 'Each further contribution adds a tree beyond the ridge.',
-    explore: 'Keep following the river as new groves form.',
+    explore: 'Explore outward or pull back to the globe and moon.',
     visit: beyond.id,
     preview: 'overview',
   },
 ]
 
-export const discoveries = [
+const earlierDiscoveries = [
   { at: 24, name: 'Butterflies at the trailhead flowers' },
   { at: 30, name: 'A rabbit along the footpath' },
   { at: 36, name: 'A heron at the shallows' },
@@ -131,6 +130,10 @@ export const discoveries = [
   { at: 3500, name: 'A yew in the old-growth valley' },
   { at: 7500, name: 'A second footpath through the ancient forest' },
 ] as const
+
+export const discoveries = [...earlierDiscoveries, ...worldDiscoveries].sort(
+  (a, b) => a.at - b.at,
+)
 
 export function currentStage(count: number) {
   return Math.max(
