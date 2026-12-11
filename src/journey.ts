@@ -86,8 +86,7 @@ export const journeyStages: Stage[] = [
     name: highland.name,
     terrain: highland.detail,
     life: 'Older pines shelter an elk on the slope.',
-    explore:
-      'Open Forest overview to follow the river back to its first grove.',
+    explore: 'Look back toward Trailhead from the higher ground.',
     visit: highland.id,
   },
   {
@@ -95,8 +94,7 @@ export const journeyStages: Stage[] = [
     name: valley.name,
     terrain: valley.detail,
     life: 'Tall mature trees and a hawk above the second valley.',
-    explore:
-      'Look across both valleys, then follow the river back to Trailhead.',
+    explore: 'Explore the coast or follow the river inland.',
     visit: valley.id,
     preview: 'overview',
   },
@@ -114,7 +112,7 @@ export const journeyStages: Stage[] = [
     name: beyond.name,
     terrain: beyond.detail,
     life: 'Each further contribution adds a tree beyond the ridge.',
-    explore: 'Keep following the river as new groves form.',
+    explore: 'Explore outward or pull back to the globe and moon.',
     visit: beyond.id,
     preview: 'overview',
   },

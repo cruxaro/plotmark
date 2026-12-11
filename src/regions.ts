@@ -15,44 +15,50 @@ export const regions = [
     id: 'willow-bend',
     name: 'Willow Bend',
     at: 100,
-    detail: 'A broad, quiet bend with a gravel bank and a beaver lodge.',
+    detail:
+      'A willow bend and gravel banks north of Trailhead. The valley opens on both sides of the river.',
   },
   {
     id: 'woodland-edge',
     name: 'Woodland Edge',
     at: 250,
-    detail: 'Open glades meet stands of mixed-height trees.',
+    detail:
+      'The western glades meet scattered trees and paths out toward the farms.',
   },
   {
     id: 'deep-woods',
     name: 'Deep Woods',
     at: 500,
-    detail: 'A sheltered woodland and a rocky creek that feeds the main river.',
+    detail:
+      'A darker woodland on the northwest rise and a rocky creek feeding the main river.',
   },
   {
     id: 'highland',
     name: 'Highland Forest',
     at: 1000,
-    detail: 'A high pine ridge above the earlier reaches of the river.',
+    detail:
+      'Pine ridges rise in the northwest above the first valley and its forks.',
   },
   {
     id: 'old-growth',
     name: 'Old-Growth Valley',
     at: 2500,
     detail:
-      'The river curves into a second valley of tall trees and fallen timber.',
+      'The land opens into a second valley and a widening estuary with pale coastal rocks.',
   },
   {
     id: 'ancient',
     name: 'Ancient Forest',
     at: 5000,
-    detail: 'Connected valleys with layered canopies and a dense understory.',
+    detail:
+      'The north woods, coastal wetlands, and warmer southern grasslands form one connected landscape.',
   },
   {
     id: 'beyond',
     name: 'Beyond the Ridge',
     at: 10000,
-    detail: 'The river continues past the last ridge into new woodland.',
+    detail:
+      'New ground wraps around Trailhead, reaching past the western ridges, through the southern grasslands, and out to the coast.',
   },
 ] as const
 

@@ -10,6 +10,7 @@ export type WorldAnimal =
   | 'Cows'
   | 'Octopus'
   | 'Lions'
+  | 'Puffins'
 
 type Discovery = {
   id: string
@@ -137,6 +138,13 @@ export const worldDiscoveries = [
       'Three houses with different roofs, porches, and gardens along the old path.',
   },
   {
+    id: 'orchid-glade',
+    at: 1550,
+    grove: 62,
+    name: 'Orchid glade',
+    description: 'Small pink orchids flower in the sheltered eastern hollow.',
+  },
+  {
     id: 'cows',
     at: 2100,
     grove: farmGrove,
@@ -151,6 +159,14 @@ export const worldDiscoveries = [
     name: 'Coastal octopus',
     description: 'Crawls across stones in the estuary shallows.',
     animal: 'Octopus',
+  },
+  {
+    id: 'puffins',
+    at: 3200,
+    grove: 131,
+    name: 'Puffins',
+    description: 'Orange-billed puffins gather on pale rocks at the coast.',
+    animal: 'Puffins',
   },
   {
     id: 'lions',
@@ -197,9 +213,21 @@ export function isWorldAnimal(value: string): value is WorldAnimal {
   )
 }
 
-export type WorldScale = 'Garden' | 'Valley' | 'Regions' | 'Globe'
+export const zoomLimits = {
+  valley: 0.27,
+  regions: 0.565,
+  orbit: 0.865,
+  space: 1.13,
+  far: 1.46,
+}
+export type WorldScale = 'Garden' | 'Valley' | 'Regions' | 'Orbit' | 'Space'
+
+export function isOrbital(scale: WorldScale) {
+  return scale === 'Orbit' || scale === 'Space'
+}
 export function worldScale(zoom: number): WorldScale {
-  if (zoom >= 0.865) return 'Globe'
-  if (zoom >= 0.565) return 'Regions'
-  return zoom >= 0.27 ? 'Valley' : 'Garden'
+  if (zoom >= zoomLimits.space) return 'Space'
+  if (zoom >= zoomLimits.orbit) return 'Orbit'
+  if (zoom >= zoomLimits.regions) return 'Regions'
+  return zoom >= zoomLimits.valley ? 'Valley' : 'Garden'
 }

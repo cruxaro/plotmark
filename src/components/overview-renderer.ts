@@ -1,6 +1,7 @@
 import {
   BoxGeometry,
   BufferGeometry,
+  PlaneGeometry,
   Color,
   ConeGeometry,
   Float32BufferAttribute,
@@ -8,41 +9,65 @@ import {
   IcosahedronGeometry,
   InstancedMesh,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
+  ShaderMaterial,
 } from 'three'
 import { scatter } from '../forest'
 import {
-  overviewBank,
+  groundColor,
+  mapRegion,
+  mapSite,
   overviewExtent,
   overviewHeight,
-  overviewRegion,
-  overviewRiver,
-  overviewRiverWidth,
   overviewTrees,
+  seaLevel,
+  territoryDistance,
+  territoryEdge,
+  worldRiver,
+  worldRiverWidth,
+  type MapPoint,
 } from '../landscape'
+import { unlockedRegions } from '../regions'
+import { worldDiscoveries } from '../world-progress'
 
-type XYZ = [number, number, number]
+const radians = Math.PI * 2
 
-function facets() {
+function terrainGeometry(count: number) {
+  const radius = overviewExtent(count)
+  const slices = 168
+  const rings = Math.max(11, Math.min(75, Math.ceil(radius / 3.4)))
   const vertices: number[] = []
   const colors: number[] = []
+  const indices: number[] = []
   const brush = new Color()
-  return {
-    tri(a: XYZ, b: XYZ, c: XYZ, value: number, tone = 1) {
-      vertices.push(...a, ...b, ...c)
-      brush.setHex(value).multiplyScalar(tone)
-      for (let i = 0; i < 3; i++) colors.push(brush.r, brush.g, brush.b)
-    },
-    geometry() {
-      const geo = new BufferGeometry()
-      geo.setAttribute('position', new Float32BufferAttribute(vertices, 3))
-      geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
-      geo.computeVertexNormals()
-      return geo
-    },
+  function vertex(x: number, z: number, index: number) {
+    const height = overviewHeight(x, z, count)
+    vertices.push(x, height, z)
+    const edge = territoryDistance(x, z) / radius
+    brush.setHex(groundColor(x, z, height))
+    brush.multiplyScalar(0.92 + scatter(index + 971) * 0.15)
+    brush.lerp(new Color(0xa4baae), Math.max(0, (edge - 0.83) * 0.64))
+    colors.push(brush.r, brush.g, brush.b)
   }
+  vertex(0, 0, 0)
+  for (let row = 1; row <= rings; row++) {
+    for (let slice = 0; slice < slices; slice++) {
+      const angle = (slice / slices) * radians
+      const distance = (territoryEdge(count, angle) * row) / rings
+      const a = 1 + (row - 1) * slices + slice
+      const b = 1 + (row - 1) * slices + ((slice + 1) % slices)
+      vertex(Math.cos(angle) * distance, Math.sin(angle) * distance, a)
+      if (row === 1) indices.push(0, b, a)
+      else indices.push(a - slices, b, a, a - slices, b - slices, b)
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
 }
 
 export function makeOverviewArt() {
@@ -50,235 +75,277 @@ export function makeOverviewArt() {
   const canopy = new IcosahedronGeometry(1, 0)
   const needle = new ConeGeometry(1, 1, 5)
   const timber = new BoxGeometry(1, 1, 1)
-  const basin = new MeshBasicMaterial({ color: 0x6895a0 })
   const surface = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
     roughness: 1,
-    side: 2,
   })
-  const silver = new MeshBasicMaterial({ vertexColors: true, side: 2 })
-  const trees = new MeshStandardMaterial({ flatShading: true, roughness: 1 })
-  const mist = new MeshBasicMaterial({
-    color: 0xf4f4f4,
-    opacity: 0.09,
-    transparent: true,
-    depthWrite: false,
+  const plants = new MeshStandardMaterial({ flatShading: true, roughness: 1 })
+  const roads = new MeshStandardMaterial({ color: 0xb7ab83, roughness: 1 })
+  const beds = new MeshStandardMaterial({ color: 0x76513b, roughness: 1 })
+  const limestone = new MeshStandardMaterial({ color: 0xcdbb96, roughness: 1 })
+  const indicator = new MeshStandardMaterial({
+    color: 0xf7e6a9,
+    emissive: 0x584b2d,
+    roughness: 0.6,
   })
-  const terrain: BufferGeometry[] = []
+  const waterGeometry = new PlaneGeometry(3200, 3200, 68, 68)
+  const waterSurface = new ShaderMaterial({
+    uniforms: {
+      blue: { value: new Color(0x4a889c) },
+      aqua: { value: new Color(0x8db8ba) },
+      foam: { value: new Color(0xb1cecb) },
+      mist: { value: new Color(0xafc5bb) },
+      rim: { value: 23 },
+      curvature: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 location;
+      uniform float rim;
+      uniform float curvature;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        location = world.xz;
+        world.y -= pow(max(0.0, length(location) - rim), 2.0) * .00087 * curvature;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      uniform vec3 blue;
+      uniform vec3 aqua;
+      uniform vec3 foam;
+      uniform vec3 mist;
+      uniform float rim;
+      varying vec2 location;
+      void main() {
+        float wave = sin(location.y * 1.6 + sin(location.x * .17) * 2.1)
+          * sin(location.x * .35 - location.y * .06);
+        float distanceFromCenter = length(location);
+        float z = location.y;
+        float coast = 101.0 + 18.0*cos(z/39.0+.74) + 12.0*sin(z/27.0) - max(z,0.)*.10 - 18.0*exp(-pow((z-86.0)/17.32,2.0));
+        float earned = 1.0-smoothstep(rim*.82,rim*1.36,distanceFromCenter);
+        float ocean = smoothstep(coast-2.,coast+34.,location.x);
+        vec3 color = mix(mist,aqua,earned);
+        color = mix(color,blue,ocean * smoothstep(.45,1.0,earned+.23));
+        color = mix(color, foam, smoothstep(.87, .99, wave) * .075 * (earned*.7+ocean*.3));
+        gl_FragColor = vec4(color, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const water = new Mesh(waterGeometry, waterSurface)
+  water.rotation.x = -Math.PI / 2
+  water.position.y = seaLevel
+  const geometries: BufferGeometry[] = []
   const populations: InstancedMesh[] = []
+  const transform = new Object3D()
+  const tint = new Color()
 
   function clear() {
-    for (const geo of terrain.splice(0)) geo.dispose()
-    for (const mesh of populations.splice(0)) mesh.dispose()
+    geometries.splice(0).forEach((geometry) => geometry.dispose())
+    populations.splice(0).forEach((mesh) => mesh.dispose())
     root.clear()
   }
 
   function place(count: number) {
     clear()
     const extent = overviewExtent(count)
-    // The near mouth of the river reaches the sea on the same regional map.
-    const sea = new Mesh(timber, basin)
-    sea.position.set(0, -1.73, Math.min(12, extent * 0.1))
-    sea.scale.set(
-      Math.max(145, extent * 1.6),
-      0.1,
-      Math.min(90, extent * 0.65 + 12),
+    if (!extent) return
+    const y = (x: number, z: number) => overviewHeight(x, z, count)
+    waterSurface.uniforms.rim.value = extent
+    const geometry = terrainGeometry(count)
+    geometries.push(geometry)
+    root.add(water, new Mesh(geometry, surface))
+
+    // Trails stay in the same geographic positions as more land is revealed.
+    const pathVertices: number[] = []
+    function path(
+      samples: number,
+      sample: (t: number) => MapPoint,
+      width: number,
+    ) {
+      for (let step = 0; step < samples; step++) {
+        const a = sample(step / samples)
+        const b = sample((step + 1) / samples)
+        if (
+          [a, b].some(
+            ({ x, z }) =>
+              territoryDistance(x, z) > extent - 3 || y(x, z) < seaLevel + 0.13,
+          )
+        )
+          continue
+        const length = Math.hypot(b.x - a.x, b.z - a.z)
+        if (!length) continue
+        const sx = ((b.z - a.z) * width) / length
+        const sz = ((a.x - b.x) * width) / length
+        const corner = (p: MapPoint, side: number) => {
+          const x = p.x + sx * side
+          const z = p.z + sz * side
+          return [x, y(x, z) + 0.16, z]
+        }
+        const [al, ar, bl, br] = [
+          corner(a, -1),
+          corner(a, 1),
+          corner(b, -1),
+          corner(b, 1),
+        ]
+        pathVertices.push(...al, ...bl, ...ar, ...ar, ...bl, ...br)
+      }
+    }
+    path(
+      134,
+      (t) => {
+        const z = -122 + t * 274
+        return {
+          x: worldRiver(z) - worldRiverWidth(z) - 4.4 + Math.sin(z / 12) * 1.4,
+          z,
+        }
+      },
+      0.48,
     )
-    root.add(sea)
-    const steps = Math.min(325, Math.ceil(extent * 1.45))
-    const land = facets()
-    const water = facets()
-    const paths = facets()
-    const y = (x: number, distance: number) =>
-      overviewHeight(x, distance, count)
-    const row = (distance: number): XYZ[] => {
-      const river = overviewRiver(distance)
-      const width = overviewRiverWidth(distance) + 0.04
-      const banks: [number, number][] = [
-        [overviewBank(distance, -1), river - width],
-        [river + width, overviewBank(distance, 1)],
-      ]
-      return banks.flatMap(([from, to]) =>
-        Array.from({ length: 12 }, (_, column) => {
-          const x = from + ((to - from) * column) / 11
-          return [x, y(x, distance), -distance] as XYZ
-        }),
+    path(
+      84,
+      (t) => ({
+        x: -87 + t * 87,
+        z: -51 + t * 52 + Math.sin(t * Math.PI * 2.4) * 4,
+      }),
+      0.51,
+    )
+    if (pathVertices.length) {
+      const trail = new BufferGeometry()
+      trail.setAttribute(
+        'position',
+        new Float32BufferAttribute(pathVertices, 3),
       )
+      trail.computeVertexNormals()
+      geometries.push(trail)
+      root.add(new Mesh(trail, roads))
     }
-    function cliff(a: XYZ, b: XYZ) {
-      const floor = ([x, , z]: XYZ): XYZ => [x, -2.5, z]
-      land.tri(a, b, floor(a), 0x657452)
-      land.tri(floor(a), b, floor(b), 0x626247)
-    }
-    let near = row(0)
-    for (let c = 0; c < near.length - 1; c++) cliff(near[c], near[c + 1])
-    for (let step = 0; step < steps; step++) {
-      const a = (step / steps) * extent
-      const b = ((step + 1) / steps) * extent
-      const far = row(b)
-      const habitat = overviewRegion(a, count).at
-      for (let column = 0; column < near.length - 1; column++) {
-        if (column === 11) continue
-        const height = near[column][1]
-        const tone =
-          height > 4.8
-            ? 0x84916f
-            : height < 0.7
-              ? 0x9da673
-              : habitat >= 5000
-                ? 0xa5a063
-                : habitat >= 2500
-                  ? 0x769165
-                  : 0x78945f
-        const grain = 0.92 + scatter(step * 43 + column * 123) * 0.16
-        land.tri(near[column], near[column + 1], far[column], tone, grain)
-        land.tri(
-          far[column],
-          near[column + 1],
-          far[column + 1],
-          tone,
-          1.96 - grain,
-        )
-      }
-      cliff(far[0], near[0])
-      cliff(near.at(-1)!, far.at(-1)!)
-      if (step === steps - 1)
-        for (let c = 0; c < far.length - 1; c++) cliff(far[c + 1], far[c])
-      const wet = (distance: number, side: number): XYZ => [
-        overviewRiver(distance) + (overviewRiverWidth(distance) + 0.05) * side,
-        -0.23,
-        -distance,
-      ]
-      for (let part = 0; part < 4; part++) {
-        const left = wet(a, part / 2 - 1)
-        const right = wet(a, (part + 1) / 2 - 1)
-        const next = wet(b, part / 2 - 1)
-        const nextRight = wet(b, (part + 1) / 2 - 1)
-        const tint = [0x80b0ae, 0x6294a6, 0x73a2ad, 0x9dc1b8][part]
-        water.tri(
-          left,
-          right,
-          next,
-          tint,
-          0.92 + 0.15 * scatter(step + part * 4),
-        )
-        water.tri(next, right, nextRight, tint)
-      }
-      const track = (distance: number, flank: number): XYZ => {
-        const x =
-          overviewRiver(distance) -
-          (overviewRiverWidth(distance) + 5.2 + 1.35 * Math.sin(distance / 7)) +
-          flank * 0.29
-        return [x, y(x, distance) + 0.16, -distance]
-      }
-      paths.tri(track(a, -1), track(a, 1), track(b, -1), 0xbcad84)
-      paths.tri(track(b, -1), track(a, 1), track(b, 1), 0xbcad84)
-      near = far
-    }
-    for (const [mesh, material] of [
-      [land, surface],
-      [water, silver],
-      [paths, surface],
-    ] as const) {
-      const geometry = mesh.geometry()
-      terrain.push(geometry)
-      root.add(new Mesh(geometry, material))
-    }
-    const plants = overviewTrees(count)
+
+    const crowns = overviewTrees(count)
     const conifer = (species: string) =>
-      species === 'Pine' || species === 'Fir' || species === 'Cedar'
-    const pyramids = plants.filter((tree) => conifer(tree.species))
-    const crowns = plants.filter((tree) => !conifer(tree.species))
-    const transforms = new Object3D()
-    const color = new Color()
-    for (const [geometry, grove] of [
-      [canopy, crowns],
-      [needle, pyramids],
+      ['Pine', 'Fir', 'Cedar', 'Yew'].includes(species)
+    for (const [shape, conform] of [
+      [needle, true],
+      [canopy, false],
     ] as const) {
-      const mesh = new InstancedMesh(geometry, trees, grove.length)
-      grove.forEach(({ x, distance, size, slot, species }, index) => {
-        const pine = conifer(species)
-        const spread = size * (species === 'Willow' ? 1.04 : pine ? 0.78 : 0.91)
-        const height = size * (pine ? 3.15 : species === 'Birch' ? 1.34 : 0.95)
-        transforms.position.set(
+      const grove = crowns.filter(({ species }) => conifer(species) === conform)
+      if (!grove.length) continue
+      const mesh = new InstancedMesh(shape, plants, grove.length)
+      grove.forEach((tree, index) => {
+        const { x, z, size, species, slot } = tree
+        const crown =
+          size *
+          (tree.grove === 0
+            ? 0.93
+            : 0.91 + scatter(tree.grove * 7 + slot) * 0.29)
+        const height =
+          crown * (conform ? 3.55 : species === 'Birch' ? 2.25 : 1.62)
+        transform.position.set(
           x,
-          y(x, distance) + height * (pine ? 0.55 : 0.84),
-          -distance,
+          Math.max(seaLevel + 0.14, y(x, z)) + height * (conform ? 0.51 : 0.72),
+          z,
         )
-        transforms.rotation.set(0, slot * 2.13, ((slot % 3) - 1) * 0.08)
-        transforms.scale.set(spread, height, spread * 0.82)
-        transforms.updateMatrix()
-        mesh.setMatrixAt(index, transforms.matrix)
-        const tint =
-          species === 'Birch' || species === 'Alder' ? 0xac9e55 : 0x486f4e
+        transform.rotation.set(0, slot * 2.13, ((slot % 3) - 1) * 0.07)
+        transform.scale.set(
+          crown * (conform ? 0.78 : 1.15),
+          height,
+          crown * 0.91,
+        )
+        transform.updateMatrix()
+        mesh.setMatrixAt(index, transform.matrix)
+        const color =
+          species === 'Birch' || species === 'Alder'
+            ? 0xb2a45f
+            : species === 'Willow'
+              ? 0x778c50
+              : conform
+                ? 0x426f54
+                : 0x638652
         mesh.setColorAt(
           index,
-          color
-            .setHex(tint)
-            .multiplyScalar(
-              0.86 + scatter(slot * 47 + Math.floor(distance)) * 0.32,
-            ),
+          tint
+            .setHex(color)
+            .multiplyScalar(0.84 + scatter(slot + tree.grove * 19) * 0.29),
         )
       })
       populations.push(mesh)
       root.add(mesh)
     }
 
-    const outcrops = new InstancedMesh(
-      canopy,
-      trees,
-      Math.min(148, Math.ceil(extent)),
-    )
-    for (let i = 0; i < outcrops.count; i++) {
-      const distance = 2 + scatter(i * 129 + 56) * (extent - 3)
-      const side = i % 3 ? 1 : -1
-      const fraction = 0.62 + 0.32 * scatter(i * 713 + 20)
-      const x =
-        overviewRiver(distance) +
-        (overviewBank(distance, side) - overviewRiver(distance)) * fraction
-      const size = 0.29 + 1.1 * scatter(i * 57 + 26)
-      transforms.position.set(x, y(x, distance) + 0.13, -distance)
-      transforms.scale.set(size * 1.45, size * 0.36, size)
-      transforms.rotation.set(0, i * 2.4, 0.07)
-      transforms.updateMatrix()
-      outcrops.setMatrixAt(i, transforms.matrix)
-      outcrops.setColorAt(i, color.setHex(i % 6 ? 0x8d9174 : 0xc6b896))
-    }
-    populations.push(outcrops)
-    root.add(outcrops)
-
-    // At this scale the bed remains a small landmark beside the main trail.
-    const trailhead = new Mesh(timber, trees)
-    const startX = overviewRiver(1.35) - 6.75
-    trailhead.position.set(startX, y(startX, 1.35) + 0.44, -1.35)
-    trailhead.scale.set(2.48, 0.8, 1.43)
-    root.add(trailhead)
-
-    for (let i = 0; i < Math.min(27, Math.ceil(extent / 7)); i++) {
-      const distance = Math.min(extent - 0.5, i * 7.75 + 4)
-      const x =
-        overviewRiver(distance) +
-        (i % 2 ? -1 : 1) * (5.25 + scatter(i * 173) * 7)
-      const cloud = new Mesh(canopy, mist)
-      cloud.position.set(
-        x,
-        y(x, distance) + 2.7 + scatter(i * 56) * 4,
-        -distance,
+    function structure(
+      at: MapPoint,
+      material: MeshStandardMaterial,
+      sx: number,
+      sy: number,
+      sz: number,
+      above = 0,
+    ) {
+      const mesh = new Mesh(timber, material)
+      mesh.scale.set(sx, sy, sz)
+      mesh.position.set(
+        at.x,
+        Math.max(seaLevel + 0.14, y(at.x, at.z)) + sy * 0.51 + above,
+        at.z,
       )
-      cloud.scale.set(2.9 + scatter(i * 51) * 4, 0.48, 1.9)
-      root.add(cloud)
+      root.add(mesh)
+      return mesh
+    }
+
+    structure({ x: 0, z: 0 }, beds, 4.7, 0.72, 3.25)
+    for (const site of worldDiscoveries) {
+      if (site.at > count || 'animal' in site) continue
+      const point = mapSite(site)
+      if (
+        site.id === 'field' ||
+        site.id === 'orchard' ||
+        site.id === 'tractor'
+      ) {
+        for (let row = -3; row <= 3; row++)
+          structure(
+            { x: point.x + row * 0.83, z: point.z },
+            site.id === 'orchard' ? plants : beds,
+            0.37,
+            0.24,
+            3.4,
+          )
+      } else if (site.id !== 'stone-crossing') {
+        structure(point, limestone, 2.7, 1.12, 2.05)
+        structure(point, beds, 2.92, 0.37, 2.27, 1.02)
+      }
+    }
+
+    for (const region of unlockedRegions(count)) {
+      const point = mapRegion(region)
+      const base = Math.max(0.17, y(point.x, point.z))
+      const trailhead = region.id === 'trailhead'
+      const marker = new Mesh(canopy, indicator)
+      marker.position.set(point.x, base + (trailhead ? 4.4 : 3.1), point.z)
+      marker.scale.setScalar(trailhead ? 1.65 : 0.9)
+      root.add(marker)
+      structure(point, limestone, 0.19, trailhead ? 3.85 : 2.65, 0.19)
     }
   }
 
   return {
     root,
     place,
+    curvature(value: number) {
+      waterSurface.uniforms.curvature.value = value
+    },
     dispose() {
       clear()
-      for (const geometry of [canopy, needle, timber]) geometry.dispose()
-      for (const material of [surface, silver, trees, mist, basin])
-        material.dispose()
+      ;[
+        canopy,
+        needle,
+        timber,
+        waterGeometry,
+        waterSurface,
+        surface,
+        plants,
+        roads,
+        beds,
+        limestone,
+        indicator,
+      ].forEach((resource) => resource.dispose())
     },
   }
 }

@@ -11,9 +11,12 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
+  PlaneGeometry,
+  ShaderMaterial,
   Scene,
   Vector3,
   WebGLRenderer,
+  WebGLRenderTarget,
   type BufferGeometry,
   type Material,
 } from 'three'
@@ -38,8 +41,8 @@ import {
 import { makeForestArt, terrainHeight } from './forest-renderer'
 import { makeOverviewArt } from './overview-renderer'
 import { overviewExtent } from '../landscape'
-import { groveRegion, type RegionId } from '../regions'
-import { makeWorldCamera } from './world-camera'
+import { groveRegion } from '../regions'
+import { makeWorldCamera, type CameraActions } from './world-camera'
 import type { WorldScale } from '../world-progress'
 
 const palette: Record<Variety, [number, number, number]> = {
@@ -67,19 +70,17 @@ export function mountGardenScene(
   host: HTMLDivElement,
   onContextLost: () => void,
   onScale?: (scale: WorldScale) => void,
-  onRegion?: (region: RegionId) => void,
+  actions: CameraActions = {},
 ) {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false })
   if (!context) return
   const renderer = new WebGLRenderer({ canvas, context })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  let nativeRate = 1
+  let renderRate = 1
+  let frameCost = 8
+  let measured = 0
   host.append(canvas)
-  const atmosphereFade = onScale ? document.createElement('div') : null
-  if (atmosphereFade) {
-    atmosphereFade.className = 'world-camera-mist'
-    host.append(atmosphereFade)
-  }
 
   const scene = new Scene()
   scene.background = new Color(0x2b2b2b)
@@ -162,11 +163,36 @@ export function mountGardenScene(
           onScale(scale)
           updateAnimation()
         },
-        onRegion,
+        actions,
       )
     : null
-  if (world) scene.add(world.horizon, world.globe)
+  if (world) scene.add(world.horizon, world.spaceScene)
   let overviewCount = -1
+  const regionalSky = new Color()
+  const upperSky = new Color(0x567889)
+  let blendTargets: [WebGLRenderTarget, WebGLRenderTarget] | null = null
+  const compositeScene = new Scene()
+  const compositeCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 2)
+  compositeCamera.position.z = 1
+  const compositeGeometry = new PlaneGeometry(2, 2)
+  const composite = new ShaderMaterial({
+    vertexShader: `varying vec2 pixel; void main() { pixel = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `
+      varying vec2 pixel;
+      uniform float blend;
+      uniform sampler2D ground;
+      uniform sampler2D sky;
+      void main() {
+        gl_FragColor = mix(texture2D(ground,pixel),texture2D(sky,pixel),blend);
+        #include <colorspace_fragment>
+      }`,
+    uniforms: {
+      blend: { value: 0 },
+      ground: { value: null },
+      sky: { value: null },
+    },
+  })
+  compositeScene.add(new Mesh(compositeGeometry, composite))
 
   // The three layers read as timber, sod, and soil from every camera angle.
   for (let layer = 0; layer < 3; layer++) {
@@ -387,28 +413,95 @@ export function mountGardenScene(
 
   let paintFrame: number | null = null
 
+  function selectLayer(layer: 'local' | 'regions' | 'orbit') {
+    if (!world) return camera
+    const local = layer === 'local'
+    const regional = layer === 'regions'
+    if (regional && overviewCount !== (view?.count ?? 0)) {
+      overviewCount = view?.count ?? 0
+      overview.place(overviewCount)
+    }
+    const curvature = world.curvature()
+    world.spaceScene.visible = layer === 'orbit'
+    world.horizon.visible = local
+    scene.background = local
+      ? world.sky
+      : regional
+        ? regionalSky.copy(world.sky).lerp(upperSky, curvature)
+        : world.farSky
+    scene.fog = local ? world.fog : null
+    overview.root.visible = regional
+    if (regional) overview.curvature(curvature)
+    forest.root.visible = local && Boolean(view)
+    planter.visible = local && (!view || view.grove === 0)
+    return local
+      ? world.camera
+      : regional
+        ? world.regionalCamera
+        : world.orbitCamera
+  }
+
+  function blend(
+    near: 'local' | 'regions',
+    far: 'regions' | 'orbit',
+    weight: number,
+  ) {
+    const ratio = Math.min(renderRate, 1.35)
+    const width = Math.max(1, Math.round(host.clientWidth * ratio))
+    const height = Math.max(1, Math.round(host.clientHeight * ratio))
+    blendTargets ??= [
+      new WebGLRenderTarget(width, height, { samples: 2 }),
+      new WebGLRenderTarget(width, height, { samples: 2 }),
+    ]
+    for (const [index, layer] of [near, far].entries()) {
+      const pass = blendTargets[index]
+      pass.setSize(width, height)
+      renderer.setRenderTarget(pass)
+      renderer.render(scene, selectLayer(layer))
+    }
+    renderer.setRenderTarget(null)
+    composite.uniforms.blend.value = weight
+    composite.uniforms.ground.value = blendTargets[0].texture
+    composite.uniforms.sky.value = blendTargets[1].texture
+    renderer.render(compositeScene, compositeCamera)
+  }
+
   function render() {
     if (paintFrame !== null) cancelAnimationFrame(paintFrame)
     paintFrame = null
-    if (world) {
-      const scale = world.scale()
-      const regional = scale === 'Regions'
-      const space = scale === 'Globe'
-      const local = !regional && !space
-      if (regional && overviewCount !== (view?.count ?? 0)) {
-        overviewCount = view?.count ?? 0
-        overview.place(overviewCount)
-      }
-      world.globe.visible = space
-      world.horizon.visible = local
-      scene.background = space ? world.farSky : world.sky
-      scene.fog = local ? world.fog : null
-      if (atmosphereFade) atmosphereFade.style.opacity = String(world.mist())
-      overview.root.visible = regional
-      forest.root.visible = local && Boolean(view)
-      planter.visible = local && (!view || view.grove === 0)
+    const started = performance.now()
+    if (!world) renderer.render(scene, camera)
+    else {
+      const { regions, space } = world.layers()
+      if (space > 0 && space < 1) blend('regions', 'orbit', space)
+      else if (regions > 0 && regions < 1) blend('local', 'regions', regions)
+      else
+        renderer.render(
+          scene,
+          selectLayer(
+            space === 1 ? 'orbit' : regions === 1 ? 'regions' : 'local',
+          ),
+        )
     }
-    renderer.render(scene, world?.camera ?? camera)
+    if (world && inView && ambient) {
+      frameCost = frameCost * 0.91 + (performance.now() - started) * 0.09
+      if (++measured === 30) {
+        measured = 0
+        const desired =
+          frameCost > 20
+            ? renderRate * 0.89
+            : frameCost < 9
+              ? renderRate + 0.1
+              : renderRate
+        const resolution = Math.min(nativeRate, Math.max(0.85, desired))
+        if (Math.abs(resolution - renderRate) >= 0.075) {
+          renderRate = resolution
+          renderer.setPixelRatio(renderRate)
+          world.pixels(renderRate)
+          draw()
+        }
+      }
+    }
   }
 
   function draw() {
@@ -482,20 +575,15 @@ export function mountGardenScene(
   const wideTarget = new Vector3(0, 0.48, -0.9)
   const cameraOffset = new Vector3(12.5, 25, 33)
   const target = new Vector3()
-  const overviewOffset = new Vector3(-141, 171, 101)
-  function overviewSpan(count: number) {
-    const extent = overviewExtent(count)
-    return Math.max(count >= 500 ? overviewExtent(5000) : 24, extent)
-  }
-
+  const overviewOffset = new Vector3(49, 295, 166)
   function resize() {
     const { clientWidth: width, clientHeight: height } = host
     if (!width || !height) return
     const aspect = width / height
     const vertical = view?.overview
       ? Math.max(
-          15 + overviewSpan(view.count) * 0.28,
-          (26 + overviewSpan(view.count) * 0.4) / aspect,
+          overviewExtent(view.count) * 0.91 + 5,
+          (overviewExtent(view.count) * 1.14 + 5) / aspect,
         )
       : view
         ? Math.max(14.4, 22.2 / aspect)
@@ -505,7 +593,15 @@ export function mountGardenScene(
     camera.top = vertical
     camera.bottom = -vertical
     camera.updateProjectionMatrix()
+    nativeRate = Math.min(
+      window.devicePixelRatio || 1,
+      2,
+      Math.sqrt(3650000 / (width * height)),
+    )
+    renderRate = nativeRate
+    renderer.setPixelRatio(renderRate)
     renderer.setSize(width, height, false)
+    world?.pixels(renderRate)
     world?.resize(aspect)
     draw()
   }
@@ -526,8 +622,7 @@ export function mountGardenScene(
   function resetCamera() {
     if (view) {
       if (view.overview) {
-        const extent = overviewExtent(view.count)
-        frameCamera(target.set(extent * 0.06, 1.7, -extent * 0.48), 1)
+        frameCamera(target.set(0, 1.7, 0), 1)
       } else if (view.close) frameCamera(bedTarget, closeZoom())
       else if (view.focus) {
         const { x, z, height = 1.15, zoom = 0.91 } = view.focus
@@ -578,7 +673,8 @@ export function mountGardenScene(
       lastFrame = now
       if (ambient) {
         clock += Math.min(65, elapsed) / 1000
-        forest.animate(clock)
+        if (!world || world.layers().regions < 1) forest.animate(clock)
+        world?.animate(clock)
       }
       if (introduction !== null) {
         const t = Math.min(1, (now - introduction) / 1280)
@@ -602,7 +698,7 @@ export function mountGardenScene(
   function updateAnimation() {
     const running =
       view &&
-      (world ? ['Garden', 'Valley'].includes(world.scale()) : !view.overview) &&
+      (world || !view.overview) &&
       inView &&
       !document.hidden &&
       (ambient || introduction !== null || forestReveal !== null)
@@ -800,7 +896,9 @@ export function mountGardenScene(
       renderer.dispose()
       if (!context.isContextLost()) renderer.forceContextLoss()
       canvas.remove()
-      atmosphereFade?.remove()
+      blendTargets?.forEach((target) => target.dispose())
+      compositeGeometry.dispose()
+      composite.dispose()
     },
   }
 }

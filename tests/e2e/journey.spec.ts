@@ -274,6 +274,17 @@ test('opens a full-screen world, reaches the globe with keys and restores the se
   await page.keyboard.press('Escape')
   await expect(journeyButton(page)).toBeFocused()
   await expect(page.getByRole('img', { name: 'World globe' })).toBeVisible()
+  for (let i = 0; i < 3; i++) await zoom.click()
+  await expect(
+    page.getByRole('img', { name: 'Planet, moon and stars' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect(page.getByRole('img', { name: 'World globe' })).toBeVisible()
+  await zoom.click()
+  await expect(
+    page.getByRole('img', { name: 'Planet, moon and stars' }),
+  ).toBeVisible()
   await page.getByLabel('Forest region').selectOption('highland')
   await expect(
     page.getByRole('img', { name: 'River valley, Grove 41' }),
@@ -387,4 +398,38 @@ test('finds farm residents and distant wildlife without duplicates', async ({
     await visit.click()
     await expect(page.locator('.forest-place')).toHaveText(name)
   }
+})
+
+test('reveals and then withdraws a dated territory band without moving Trailhead', async ({
+  page,
+}) => {
+  await useStillView(page)
+  await seedLegacyGarden(page, 99)
+  await page.goto('/')
+  const title = page.getByRole('textbox', { name: 'New task title' })
+  await title.fill('Mark the bend')
+  await title.press('Enter')
+  await page
+    .getByRole('button', { name: 'Complete Mark the bend', exact: true })
+    .click()
+  await page.getByRole('link', { name: 'Garden', exact: true }).click()
+  const garden = page.getByRole('region', { name: 'Garden' })
+  await expect(garden).toHaveAttribute('data-territory-radius', '44')
+  await page.getByLabel('Forest region').selectOption('willow-bend')
+  await expect(page.locator('.forest-place')).toHaveText('Grove 4')
+  await expect(page.locator('.forest-caption')).toContainText('Sparrows')
+  await page.getByRole('button', { name: 'Previous state' }).click()
+  await expect(page.getByText('Recorded state', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Previous state' }).click()
+  await expect(page.getByText('Starting state', { exact: true })).toBeVisible()
+  await expect(garden).toHaveAttribute('data-territory-radius', '23')
+  await expect(
+    page.getByLabel('Forest region').locator('option[value=willow-bend]'),
+  ).toHaveCount(0)
+  await page.getByRole('button', { name: 'Trailhead', exact: true }).click()
+  await expect(
+    page.getByRole('img', { name: 'Trailhead clearing' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Return to live' }).click()
+  await expect(garden).toHaveAttribute('data-territory-radius', '44')
 })

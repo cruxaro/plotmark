@@ -1870,13 +1870,6 @@ select {
   }
 }
 
-.world-camera-mist {
-  position: absolute;
-  inset: 0;
-  background: #ccd9dc;
-  opacity: 0;
-  pointer-events: none;
-}
 .workspace-garden .garden-toolbar .motion-control {
   padding-inline: 0;
   min-width: 44px;

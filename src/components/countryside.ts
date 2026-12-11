@@ -151,6 +151,40 @@ export function buildCountryside(
       [0.22, 0.53, 1.7],
     )
   }
+  if (has('orchid-glade')) {
+    const center = sitePoint('orchid-glade', grove)
+    for (let i = 0; i < 23; i++) {
+      const angle = i * 2.39996
+      const radius = 0.25 + i * 0.083
+      const x = center.x + Math.cos(angle) * radius
+      const z = center.z + Math.sin(angle) * radius
+      const y = ground(x, z)
+      const h = 0.21 + (i % 5) * 0.07
+      piece(still, stem, 0x426840, [x, y + h * 0.51, z], [0.02, h, 0.02])
+      piece(
+        still,
+        leaf,
+        0x6d8958,
+        [x + 0.06, y + h * 0.37, z],
+        [0.12, 0.034, 0.067],
+      ).rotation.z = 0.29
+      for (const side of [-1, 1])
+        piece(
+          still,
+          leaf,
+          i % 3 ? 0xcf8f9f : 0xe8bebc,
+          [x + side * 0.048, y + h, z],
+          [0.064, 0.039, 0.047],
+        ).rotation.z = side * 0.32
+      piece(
+        still,
+        stone,
+        0xe6bf83,
+        [x, y + h + 0.023, z + 0.041],
+        [0.031, 0.029, 0.029],
+      )
+    }
+  }
   if (has('hill-cottage'))
     house(sitePoint('hill-cottage', grove), 'plaster', -0.6)
   if (has('stone-crossing')) {
@@ -344,6 +378,50 @@ function buildAnimal(
   animal.position.set(x, ground(x, z), z)
   const part = (geometry: BufferGeometry, shade: number, at: XYZ, size: XYZ) =>
     piece(animal, geometry, shade, at, size)
+  if (name === 'Puffins') {
+    for (let i = 0; i < 3; i++) {
+      const bird = new Group()
+      animal.add(bird)
+      const bx = x + i * 0.62
+      const bz = z + Math.sin(i * 2) * 0.46
+      const floor = ground(bx, bz) - ground(x, z)
+      piece(
+        animal,
+        stone,
+        0xb9b29a,
+        [i * 0.62, floor + 0.085, bz - z],
+        [0.39, 0.19, 0.35],
+      )
+      piece(bird, leaf, 0x263039, [0, 0.28, 0], [0.16, 0.24, 0.18])
+      piece(bird, leaf, 0xf3eadb, [0, 0.27, 0.105], [0.123, 0.184, 0.092])
+      piece(bird, stone, 0x252d31, [0, 0.48, 0.036], [0.131, 0.119, 0.128])
+      piece(bird, leaf, 0xf0e9dd, [0, 0.47, 0.116], [0.104, 0.088, 0.057])
+      piece(bird, stone, 0xd8834c, [0, 0.439, 0.197], [0.068, 0.064, 0.108])
+      const wings = [-1, 1].map((side) =>
+        piece(
+          bird,
+          leaf,
+          0x303944,
+          [side * 0.133, 0.28, -0.04],
+          [0.14, 0.071, 0.16],
+        ),
+      )
+      motion.push((time) => {
+        const t = time + i * 2.2
+        const hop = Math.max(0, Math.sin(t * 0.62)) ** 22
+        bird.position.set(
+          i * 0.62 + Math.sin(t * 0.42) * hop * 0.25,
+          floor + 0.19 + hop * 0.51,
+          bz - z,
+        )
+        bird.rotation.y = 0.63 + Math.sin(t * 0.46) * 0.32
+        wings.forEach((wing, index) => {
+          wing.rotation.z = (index ? 1 : -1) * hop * Math.sin(t * 16) * 0.92
+        })
+      })
+    }
+    return
+  }
   if (name === 'River dolphin') {
     part(leaf, 0x687987, [0, 0, 0], [0.25, 0.25, 0.78])
     part(stone, 0x8b9ba2, [0, -0.065, 0.65], [0.14, 0.115, 0.31])

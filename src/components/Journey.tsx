@@ -49,7 +49,7 @@ export function Journey({
       count: stage.at,
       close: false,
       focus: stage.preview === 'tree' ? groveTree(0, 0, 1) : null,
-      overview: stage.preview === 'overview',
+      overview: stage.at >= 100 || stage.preview === 'overview',
     }
   }, [selectedSite, stage])
   const bed = bedGrowth(stage.at, 0)

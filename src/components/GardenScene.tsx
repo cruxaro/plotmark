@@ -42,6 +42,8 @@ export function GardenScene({
   suspended = false,
   onScale,
   onRegion,
+  onGrove,
+  onReset,
   arrivals,
   children,
 }: {
@@ -59,6 +61,8 @@ export function GardenScene({
   suspended?: boolean
   onScale?: (scale: WorldScale) => void
   onRegion?: (region: RegionId) => void
+  onGrove?: (grove: number) => void
+  onReset?: () => void
   arrivals?: Point[]
   children: ReactNode
 }) {
@@ -87,6 +91,8 @@ export function GardenScene({
   const focus = forest?.focus
   const isForest = forest !== null
   const chooseRegion = useEffectEvent((region: RegionId) => onRegion?.(region))
+  const chooseGrove = useEffectEvent((grove: number) => onGrove?.(grove))
+  const resetView = useEffectEvent(() => onReset?.())
   const drawView = useEffectEvent((controller: Scene) => {
     const first = Boolean(
       forest &&
@@ -125,7 +131,7 @@ export function GardenScene({
             setState('fallback')
           },
           preview ? undefined : updateScale,
-          preview ? undefined : chooseRegion,
+          { region: chooseRegion, grove: chooseGrove, reset: resetView },
         )
         if (!controller) {
           setState('fallback')
@@ -245,15 +251,17 @@ export function GardenScene({
           className="garden-image"
           role="img"
           aria-label={
-            !preview && scale === 'Globe'
-              ? 'World globe'
-              : forest
-                ? forest.overview || scale === 'Regions'
-                  ? 'Forest overview'
-                  : forest.close
-                    ? 'Trailhead clearing'
-                    : 'River valley, Grove ' + (forest.grove + 1)
-                : 'Garden bed ' + (bed + 1)
+            !preview && scale === 'Space'
+              ? 'Planet, moon and stars'
+              : !preview && scale === 'Orbit'
+                ? 'World globe'
+                : forest
+                  ? forest.overview || scale === 'Regions'
+                    ? 'Forest overview'
+                    : forest.close
+                      ? 'Trailhead clearing'
+                      : 'River valley, Grove ' + (forest.grove + 1)
+                  : 'Garden bed ' + (bed + 1)
           }
           aria-describedby={descriptionId}
         >

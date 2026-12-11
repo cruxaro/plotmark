@@ -1,5 +1,13 @@
 import { buildCountryside } from './countryside'
-import { isWorldAnimal } from '../world-progress'
+import { isWorldAnimal, worldDiscoveries } from '../world-progress'
+import {
+  groundColor,
+  groveMapScale,
+  grovePosition,
+  mapGrovePoint,
+  seaLevel,
+  worldElevation,
+} from '../landscape'
 import {
   BufferGeometry,
   Color,
@@ -48,12 +56,34 @@ type Assets = {
   piece: Piece
 }
 
+const namedGroves = new Set([
+  ...regions.map(regionGrove),
+  ...worldDiscoveries.map(({ grove }) => grove),
+])
+
+function mappedTerrain(grove: number) {
+  return !namedGroves.has(grove)
+}
+
+function mapDatum(grove: number) {
+  const { x, z } = grovePosition(grove)
+  return worldElevation(x, z)
+}
+
 export function terrainHeight(
   grove: number,
   x: number,
   z: number,
   count = Infinity,
 ) {
+  if (mappedTerrain(grove)) {
+    const point = mapGrovePoint(grove, { x, z })
+    return (
+      (worldElevation(point.x, point.z) - mapDatum(grove)) /
+        groveMapScale(grove) +
+      0.3
+    )
+  }
   const shore = Math.abs(x - riverX(grove, z)) - riverWidth(grove, z)
   const phase = (grove % 29) * 1.65
   const variant = grove % 3
@@ -128,7 +158,69 @@ function makeFacets() {
   }
 }
 
+function makeMappedLandscape(grove: number) {
+  const land = makeFacets()
+  const water = makeFacets()
+  const path = makeFacets()
+  const extent = 43
+  const cells = 32
+  const step = (extent * 2) / cells
+  const level = (seaLevel - mapDatum(grove)) / groveMapScale(grove) + 0.34
+  const rows: XYZ[][] = Array.from({ length: cells + 1 }, (_, r) =>
+    Array.from({ length: cells + 1 }, (_, c) => {
+      const x = -extent + c * step
+      const z = -extent + r * step
+      return [x, terrainHeight(grove, x, z), z]
+    }),
+  )
+  for (let r = 0; r < cells; r++) {
+    for (let c = 0; c < cells; c++) {
+      const [a, b, d, e] = [
+        rows[r][c],
+        rows[r][c + 1],
+        rows[r + 1][c],
+        rows[r + 1][c + 1],
+      ]
+      const point = mapGrovePoint(grove, { x: a[0], z: a[2] })
+      const tone = groundColor(
+        point.x,
+        point.z,
+        worldElevation(point.x, point.z),
+      )
+      const grain = 0.92 + 0.17 * scatter(r * 237 + c + grove)
+      land.triangle(a, d, b, tone, grain)
+      land.triangle(b, d, e, tone, 2 - grain)
+    }
+  }
+  if (rows.some((row) => row.some(([, height]) => height < level))) {
+    const corners: XYZ[] = [
+      [-extent, level, -extent],
+      [-extent, level, extent],
+      [extent, level, -extent],
+      [extent, level, extent],
+    ]
+    water.triangle(corners[0], corners[1], corners[2], 0x77a9ae)
+    water.triangle(corners[2], corners[1], corners[3], 0x77a9ae)
+  }
+  for (let i = 0; i < 29; i++) {
+    const z = -25 + i * 1.8
+    const part = (depth: number, side: number): XYZ => {
+      const x = trailX(grove, depth) + side * 0.45
+      return [x, terrainHeight(grove, x, depth) + 0.12, depth]
+    }
+    const a = part(z, -1)
+    const b = part(z, 1)
+    const d = part(z + 1.8, -1)
+    const e = part(z + 1.8, 1)
+    if ([a, b, d, e].some(([, height]) => height < level + 0.07)) continue
+    path.triangle(a, d, b, 0xaea285)
+    path.triangle(b, d, e, 0xaea285, 0.95)
+  }
+  return [land.geometry(), water.geometry(), path.geometry()]
+}
+
 function makeLandscape(grove: number, count: number, distant = false) {
+  if (mappedTerrain(grove)) return makeMappedLandscape(grove)
   const land = makeFacets()
   const river = makeFacets()
   const trail = makeFacets()
@@ -484,9 +576,10 @@ export function makeForestArt(assets: Assets) {
     clearTrees()
     const region = groveRegion(grove, count)
     const adjacent =
-      count >= 100
+      count >= 100 && !mappedTerrain(grove) && grove === 0
         ? [grove - 1, grove + 1].filter(
-            (index) => index >= 0 && index < groveCount(count),
+            (index) =>
+              index >= 0 && index < groveCount(count) && !mappedTerrain(index),
           )
         : []
     const nextNeighbours = adjacent.join(',')
@@ -675,7 +768,7 @@ export function makeForestArt(assets: Assets) {
         }
       }
     }
-    const reeds = grove % 3 === 2 ? 39 : 21
+    const reeds = mappedTerrain(grove) ? 0 : grove % 3 === 2 ? 39 : 21
     for (let i = 0; i < reeds; i++) {
       const z = -14 + i * (27 / (reeds - 1)) + scatter(i * 18) * 0.47
       const side = i % 4 === 0 ? -1 : 1
@@ -701,7 +794,8 @@ export function makeForestArt(assets: Assets) {
       }
     }
 
-    for (let i = 0; i < 28; i++) {
+    const ripples = mappedTerrain(grove) ? 0 : 28
+    for (let i = 0; i < ripples; i++) {
       const z = -15.8 + scatter(i * 431 + 41) * 29.7
       const x =
         riverX(grove, z) +

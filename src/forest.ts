@@ -67,6 +67,7 @@ export const fieldNotes: Record<Resident, string> = {
   Cows: 'Browse in the outer pasture.',
   Octopus: 'Crawls among the stones in the estuary.',
   Lions: 'Rest under the shade trees at the grassland edge.',
+  Puffins: 'Perch on coastal rocks and make short flights over the waves.',
 }
 
 const wildlifeArrivals: { name: Animal; at: number; grove: number }[] = [
@@ -320,6 +321,23 @@ export function sitePoint(id: SiteId, grove: number): Point {
         height: 0.32,
         angle: -0.34,
         lift: 2.65,
+      }
+    case 'orchid-glade':
+      return {
+        x: trailX(grove, 1.8) + 2.2,
+        z: 1.8,
+        height: 0.28,
+        angle: 0.22,
+        distance: 5.6,
+      }
+    case 'puffins':
+      return {
+        x: riverX(grove, 3.2) + riverWidth(grove, 3.2) + 1.2,
+        z: 3.2,
+        height: 0.56,
+        lift: 2.7,
+        angle: -0.55,
+        distance: 6.8,
       }
     case 'lions':
       return { x: riverX(grove, 2.1) + 6.9, z: 2.1, height: 0.95 }

@@ -37,12 +37,14 @@ import {
 } from '../regions'
 import type { ForestView } from './garden-renderer'
 import { Icon } from './Icon'
+import { overviewExtent } from '../landscape'
 import { WorldSound } from './WorldSound'
 import {
   discoveriesIn,
   siteById,
   type SiteId,
   type WorldScale,
+  isOrbital,
 } from '../world-progress'
 
 const historyDate = new Intl.DateTimeFormat(undefined, {
@@ -120,6 +122,7 @@ export function Garden({
       : undefined
   const isOverview = place?.kind === 'overview'
   const isClearing = place?.kind === 'clearing'
+  const readingTerritory = isOverview || scale === 'Regions' || isOrbital(scale)
   const defaultGrove = revision === null ? 0 : groves - 1
   const resolvedSite = place?.kind === 'site' ? siteById(place.id) : null
   const site =
@@ -214,7 +217,7 @@ export function Garden({
       revision !== null ||
       !showForest ||
       isOverview ||
-      scale === 'Globe' ||
+      isOrbital(scale) ||
       scale === 'Regions'
     )
       return
@@ -318,7 +321,7 @@ export function Garden({
         value={
           site
             ? `site:${site.id}`
-            : isOverview || scale === 'Regions' || scale === 'Globe'
+            : isOverview || scale === 'Regions' || isOrbital(scale)
               ? 'overview'
               : biome.id
         }
@@ -387,7 +390,11 @@ export function Garden({
   ) : null
 
   return (
-    <section className="garden" aria-labelledby="garden">
+    <section
+      className="garden"
+      aria-labelledby="garden"
+      data-territory-radius={Math.floor(overviewExtent(growthCount))}
+    >
       <div className="garden-body">
         {!data || snapshot.status === 'error' ? (
           <div className="bed-stage garden-unavailable">
@@ -432,11 +439,19 @@ export function Garden({
               }
               onScale={setScale}
               onRegion={(id) => visit({ kind: 'region', id })}
+              onGrove={(index) => visit({ kind: 'grove', index })}
+              onReset={() => {
+                if (
+                  forest &&
+                  (grove !== 0 || isOverview || isClearing || point)
+                )
+                  visit({ kind: 'grove', index: 0 })
+              }}
               arrivals={localArrival?.points}
               suspended={suspended}
               description={
                 forest
-                  ? isOverview
+                  ? readingTerritory
                     ? `${forestCount(growthCount).toLocaleString()} trees across ${regions.length} ${regions.length === 1 ? 'region' : 'regions'}.`
                     : `Grove ${grove + 1}. ${treesLabel}. ${residentNote}.`
                   : bedDescription
@@ -487,14 +502,14 @@ export function Garden({
                             (point ? resident : null) ??
                             (isClearing
                               ? 'Trailhead clearing'
-                              : isOverview
+                              : readingTerritory
                                 ? 'Forest overview'
                                 : groves === 1 && treeCount === 0
                                   ? 'River valley'
                                   : `Grove ${grove + 1}`)}
                         </p>
                         <p>
-                          {isOverview ? (
+                          {readingTerritory ? (
                             `${forestCount(growthCount).toLocaleString()} trees · ${regions.length} ${regions.length === 1 ? 'region' : 'regions'}`
                           ) : (
                             <>

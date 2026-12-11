@@ -60,7 +60,15 @@ function makeAmbience() {
       const near = scale === 'Garden' || scale === 'Valley'
       const now = context.currentTime
       birds = near && habitat !== 'coast'
-      wind.gain.setTargetAtTime(scale === 'Globe' ? 0.1 : 0.19, now, 0.19)
+      const volume = {
+        Garden: 0.55,
+        Valley: 0.44,
+        Regions: 0.18,
+        Orbit: 0.024,
+        Space: 0,
+      }
+      output.gain.setTargetAtTime(volume[scale], now, 0.26)
+      wind.gain.setTargetAtTime(scale === 'Orbit' ? 0.08 : 0.19, now, 0.19)
       stream.gain.setTargetAtTime(
         near && habitat === 'river' ? 0.38 : 0.035,
         now,
