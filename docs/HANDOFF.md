@@ -1,0 +1,11 @@
+# Plotmark handoff
+
+From the project root, run `npm ci`, `npm run dev`, and the checks in the [README](../README.md). `PLOTMARK_TEST_URL` points Playwright at an already running build. Each test uses an isolated browser context and a synthetic workspace.
+
+- `src/tasks.ts` defines scheduling and grouping. `src/storage.ts` owns atomic writes and legacy IndexedDB upgrades. `src/backup.ts` validates versioned backups.
+- `src/world-progress.ts`, `src/forest.ts`, and `src/landscape.ts` define progression and deterministic maps. `src/components/world-camera.ts` and `garden-renderer.ts` render the interactive world. `ForestStill.tsx` covers WebGL fallback.
+- `vercel.json` configures static hosting and response headers. `vite.config.ts` applies the same headers to local preview and generates the offline asset manifest.
+
+The established Vercel project is `sid-projects5/plotmark`. Link with `vercel link --project plotmark --scope sid-projects5`, inspect aliases and build configuration, and deploy a preview before assigning production domains. Use the browser’s authorized Vercel session to inspect a protected preview. The CLI can automatically add an automation bypass when running `vercel curl` against a protected deployment. Use normal Vercel Authentication for this project.
+
+Use the previous deployment in the same project for a hosting rollback. Its public alias before 1.2.0 pointed at `plotmark-4c0797pep-sid-projects5.vercel.app`. Keep the same production origin so IndexedDB can open the existing workspace. Export a local backup before changing origins or troubleshooting corrupted records.

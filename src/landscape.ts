@@ -269,12 +269,10 @@ export function nearestGrove(count: number, point: MapPoint) {
 
 export function overviewTrees(count: number) {
   const total = forestCount(count)
-  const target = Math.min(1250, total)
+  // Coarser detail retains a subset of the same tree positions as the world fills in.
+  const stride = 2 ** Math.max(0, Math.ceil(Math.log2(total / 1250)))
   const trees: (ForestTree & { distance: number; grove: number })[] = []
-  for (let sample = 0; sample < target; sample++) {
-    const first = Math.floor((sample * total) / target)
-    const last = Math.floor(((sample + 1) * total) / target)
-    const ordinal = first + Math.floor(scatter(first + 496) * (last - first))
+  for (let ordinal = 0; ordinal < total; ordinal += stride) {
     const grove = Math.floor(ordinal / TREES_PER_GROVE)
     const tree = groveTree(grove, ordinal % TREES_PER_GROVE, total)
     let { x, z } = mapGrovePoint(grove, tree)

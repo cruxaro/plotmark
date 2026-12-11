@@ -15,6 +15,61 @@ afterEach(async () => {
 })
 
 describe('completion transactions', () => {
+  it('schedules one recurring occurrence across tabs and after undo and re-completion', async () => {
+    const second = new PlotmarkDatabase(db.name)
+    try {
+      const id = await db.addTask({
+        ...draft,
+        dueDate: '2099-01-31',
+        repeat: 'monthly',
+        priority: 'high',
+      })
+      const finishes = await Promise.all([
+        db.completeTask(id),
+        second.completeTask(id),
+      ])
+      const next = (await db.snapshot()).tasks.find((task) => task.id !== id)
+      expect(next).toMatchObject({
+        dueDate: '2099-02-28',
+        repeatDay: 31,
+        completion: null,
+        priority: 'high',
+      })
+      expect(await second.reopenTask(id, finishes.find(Boolean)?.token)).toBe(
+        true,
+      )
+      expect((await db.completeTask(id))?.count).toBe(1)
+      expect(await db.tasks.count()).toBe(2)
+      await db.completeTask(next!.id)
+      expect(
+        (await db.snapshot()).tasks.find((task) => !task.completion)?.dueDate,
+      ).toBe('2099-03-31')
+      expect(await db.growth.count()).toBe(2)
+    } finally {
+      second.close()
+    }
+  })
+
+  it('rolls back the next occurrence when saving the completion fails', async () => {
+    const id = await db.addTask({
+      ...draft,
+      dueDate: '2099-01-01',
+      repeat: 'daily',
+    })
+    const fail = () => {
+      throw new Error('Quota exceeded')
+    }
+    db.history.hook('creating', fail)
+    try {
+      await expect(db.completeTask(id)).rejects.toThrow('Quota exceeded')
+      expect(await db.tasks.count()).toBe(1)
+      expect(await db.growth.count()).toBe(0)
+      expect((await db.tasks.get(id))?.completion).toBeNull()
+    } finally {
+      db.history.hook('creating').unsubscribe(fail)
+    }
+  })
+
   it('serializes concurrent completions and ignores stale undo tokens', async () => {
     const second = new PlotmarkDatabase(db.name)
     try {
@@ -71,6 +126,75 @@ describe('completion transactions', () => {
     ])
     expect(await db.snapshot()).toEqual({ tasks: [], count: 1 })
     expect(await db.growth.toArray()).toEqual([{ taskId: completedFirst }])
+  })
+})
+
+describe('workspace backup', () => {
+  it('restores tasks, dated history, presentation and retained contributions in one transaction', async () => {
+    const deletedId = await db.addTask(draft)
+    await db.completeTask(deletedId)
+    const deleted = await db.deleteTask(deletedId)
+    expect(await db.restoreTask(deleted!)).toBe(true)
+    expect(await db.restoreTask(deleted!)).toBe(false)
+    expect(await db.growth.count()).toBe(1)
+    await db.deleteTask(deletedId)
+    const existingId = await db.addTask({ ...draft, priority: 'low' })
+    await db.completeTask(existingId)
+    await db.waterNewGrowth()
+    const backup = await db.exportWorkspace()
+    await db.addTask({ ...draft, title: 'Added after export' })
+    await db.restoreWorkspace(JSON.parse(JSON.stringify(backup)))
+    expect(await db.exportWorkspace()).toEqual(backup)
+    expect(await db.growth.get(deletedId)).toBeTruthy()
+    const newId = await db.addTask(draft)
+    expect((await db.completeTask(newId))?.count).toBe(3)
+    expect((await db.history.orderBy('id').last())!.id).toBeGreaterThan(
+      backup.history.at(-1)!.id,
+    )
+  })
+
+  it('rejects invalid or inconsistent imports and leaves the current workspace intact', async () => {
+    const id = await db.addTask(draft)
+    await db.completeTask(id)
+    const backup = await db.exportWorkspace()
+    expect(() => db.restoreWorkspace({ ...backup, version: 2 })).toThrow(
+      'supported',
+    )
+    expect(() =>
+      db.restoreWorkspace({
+        ...backup,
+        history: [backup.history[0], backup.history[0]],
+      }),
+    ).toThrow('duplicate')
+    expect(() =>
+      db.restoreWorkspace({
+        ...backup,
+        tasks: [{ ...backup.tasks[0], dueDate: '2026-02-30' }],
+      }),
+    ).toThrow('invalid')
+    expect(() => db.restoreWorkspace({ ...backup, growth: [] })).toThrow(
+      'inconsistent',
+    )
+    expect(await db.exportWorkspace()).toEqual(backup)
+    const fail = () => {
+      throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+    }
+    db.tasks.hook('creating', fail)
+    try {
+      await expect(db.restoreWorkspace(backup)).rejects.toMatchObject({
+        name: 'QuotaExceededError',
+      })
+      expect(await db.exportWorkspace()).toEqual(backup)
+    } finally {
+      db.tasks.hook('creating').unsubscribe(fail)
+    }
+  })
+
+  it('reports a damaged record and allows a backup for recovery', async () => {
+    const id = await db.addTask(draft)
+    await db.tasks.update(id, { dueDate: '2026-02-30' })
+    await expect(db.snapshot()).rejects.toThrow('Invalid stored task record')
+    expect((await db.exportWorkspace()).tasks[0].dueDate).toBe('2026-02-30')
   })
 })
 

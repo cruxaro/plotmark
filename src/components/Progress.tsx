@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useHistory } from '../hooks'
 import {
+  consistency,
   dailyGrowth,
   historyDays,
   type GrowthDay,
@@ -198,6 +199,8 @@ export function Progress({ today }: { today: string }) {
   )
   const points =
     !changing && snapshot.data ? dailyGrowth(days, snapshot.data) : undefined
+  const activity =
+    !changing && snapshot.data ? consistency(days, snapshot.data) : undefined
   const latest = points?.at(-1)?.count ?? 0
   const hasGrowth = points?.some(({ count }) => (count ?? 0) > 0)
   const summary = hasGrowth
@@ -228,6 +231,17 @@ export function Progress({ today }: { today: string }) {
           <div>
             <h2 id="growth-heading">Garden growth</h2>
             <p>{points ? summary : 'Daily garden totals'}</p>
+            {activity && (
+              <p className="consistency">
+                <span>
+                  {activity.activeDays} of {period} days with completions
+                </span>
+                <span>
+                  Longest streak: {activity.best}{' '}
+                  {activity.best === 1 ? 'day' : 'days'}
+                </span>
+              </p>
+            )}
           </div>
         </header>
         {snapshot.status === 'error' ? (

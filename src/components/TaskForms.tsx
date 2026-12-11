@@ -1,7 +1,22 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 import { useWrite } from '../hooks'
 import { db } from '../storage'
-import { MAX_TITLE_LENGTH, type Task, type TaskDraft } from '../tasks'
+import {
+  MAX_TITLE_LENGTH,
+  priorities,
+  repeats,
+  type Priority,
+  type Repeat,
+  type Task,
+  type TaskDraft,
+} from '../tasks'
 import { Icon } from './Icon'
 
 function DateField({
@@ -72,6 +87,7 @@ export function QuickAdd({
       <div className="quick-fields">
         <input
           ref={titleInput}
+          id="new-task-title"
           type="text"
           aria-label="New task title"
           placeholder="Add a task…"
@@ -104,6 +120,29 @@ export type DialogAction = {
   opener: HTMLButtonElement
 }
 
+export function cycleDialogFocus(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey)
+    return
+  const controls = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled)',
+    ),
+  ].filter(
+    (control) => control.tabIndex >= 0 && control.getClientRects().length > 0,
+  )
+  if (!controls.length) return
+  event.preventDefault()
+  const current = controls.indexOf(document.activeElement as HTMLElement)
+  const next =
+    current < 0
+      ? event.shiftKey
+        ? controls.length - 1
+        : 0
+      : (current + (event.shiftKey ? -1 : 1) + controls.length) %
+        controls.length
+  controls[next].focus()
+}
+
 export function TaskDialog({
   action,
   onClose,
@@ -119,6 +158,8 @@ export function TaskDialog({
   const [draft, setDraft] = useState<TaskDraft>({
     title: task.title,
     dueDate: task.dueDate,
+    priority: task.priority ?? 'normal',
+    repeat: task.repeat ?? null,
   })
   const { pending, error, setError, write } = useWrite()
   const id = useId()
@@ -142,6 +183,13 @@ export function TaskDialog({
     if (kind === 'edit' && !draft.title.trim()) {
       setError('Enter a task title.')
       initialFocus.current?.focus()
+      return
+    }
+    if (kind === 'edit' && draft.repeat && !draft.dueDate) {
+      setError('Repeating tasks need a due date.')
+      dialog.current
+        ?.querySelector<HTMLInputElement>('input[type="date"]')
+        ?.focus()
       return
     }
 
@@ -171,6 +219,7 @@ export function TaskDialog({
       ref={dialog}
       className="task-dialog"
       aria-labelledby={`${id}-heading`}
+      onKeyDown={cycleDialogFocus}
       aria-describedby={kind === 'delete' ? `${id}-description` : undefined}
       onCancel={(event) => {
         event.preventDefault()
@@ -204,6 +253,54 @@ export function TaskDialog({
                 setDraft({ ...draft, dueDate: value || null })
               }
             />
+            <div className="task-options">
+              <label>
+                Priority
+                <select
+                  value={draft.priority}
+                  disabled={pending}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      priority: event.target.value as Priority,
+                    })
+                  }
+                >
+                  {priorities.map((priority) => (
+                    <option key={priority} value={priority}>
+                      {label(priority)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Repeat
+                <select
+                  value={draft.repeat ?? ''}
+                  disabled={pending}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      repeat: (event.target.value || null) as Repeat | null,
+                    })
+                  }
+                >
+                  <option value="">Never</option>
+                  {repeats.map((repeat) => (
+                    <option key={repeat} value={repeat}>
+                      {label(repeat)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {(draft.repeat || task.repeatScheduled) && (
+              <p className="dialog-note">
+                {task.repeatScheduled
+                  ? 'This occurrence has already scheduled the next task.'
+                  : 'Completing this task schedules the next occurrence.'}
+              </p>
+            )}
           </div>
         ) : (
           <div id={`${id}-description`} className="delete-description">
@@ -243,4 +340,8 @@ export function TaskDialog({
       </form>
     </dialog>
   )
+}
+
+function label(value: string) {
+  return value[0].toUpperCase() + value.slice(1)
 }
