@@ -9,3 +9,5 @@ From the project root, run `npm ci`, `npm run dev`, and the checks in the [READM
 The established Vercel project is `sid-projects5/plotmark`. Link with `vercel link --project plotmark --scope sid-projects5`, inspect aliases and build configuration, and deploy a preview before assigning production domains. Use the browser’s authorized Vercel session to inspect a protected preview. The CLI can automatically add an automation bypass when running `vercel curl` against a protected deployment. Use normal Vercel Authentication for this project.
 
 Use the previous deployment in the same project for a hosting rollback. Its public alias before 1.2.0 pointed at `plotmark-4c0797pep-sid-projects5.vercel.app`. Keep the same production origin so IndexedDB can open the existing workspace. Export a local backup before changing origins or troubleshooting corrupted records.
+
+To capture synthetic screenshots, a camera video, and a local performance sample, run `node scripts/capture-release.mjs http://localhost:4173 <output-directory>` against `npm run preview`. The measurement uses Chromium’s Metal backend on macOS. Keep evidence from real workspaces outside release assets.
