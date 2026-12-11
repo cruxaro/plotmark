@@ -1,9 +1,15 @@
 import type { SVGProps } from 'react'
 
 const shapes = {
-  sprout: (
-    <path d="M4 21h16m-8 0v-9m0 3C7 15 5 12 5 8c4 0 7 2 7 6m0-2c0-5 3-7 7-7 0 4-2 7-7 7" />
+  garden: <path d="m3 10 9-5 9 5-9 5-9-5Zm0 0v4l9 5 9-5v-4M12 15v4" />,
+  progress: <path d="M4 4v16h16M7 15h4v-4h4V8h5" />,
+  search: (
+    <>
+      <circle cx="10.8" cy="10.8" r="5.8" />
+      <path d="m15.1 15.1 4.2 4.2" />
+    </>
   ),
+  pin: <path d="m15 3 6 6-3 1-3 3v4l-2 1-7-7 1-2h4l3-3 1-3Zm-5 12-6 6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   check: <path d="m5 12 4 4L19 6" />,
   left: <path d="m15 6-6 6 6 6" />,

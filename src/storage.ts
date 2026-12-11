@@ -1,8 +1,19 @@
 import Dexie, { liveQuery, type EntityTable, type Transaction } from 'dexie'
-import { normalizeDraft, type Task, type TaskDraft } from './tasks'
+import {
+  isPinned,
+  normalizeDraft,
+  PIN_LIMIT,
+  type Task,
+  type TaskDraft,
+} from './tasks'
 
 type Contribution = { taskId: string }
-type HistoryRecord = { id: number; at: number; count: number; starting?: true }
+export type HistoryRecord = {
+  id: number
+  at: number
+  count: number
+  starting?: true
+}
 type WateredGrowth = { id: 'watered'; count: number }
 
 async function startGardenHistory(transaction: Transaction) {
@@ -25,6 +36,7 @@ export class PlotmarkDatabase extends Dexie {
     this.version(2)
       .stores({ history: '++id', presentation: 'id' })
       .upgrade(startGardenHistory)
+    this.version(3).stores({ history: '++id,at' })
     this.on('populate', startGardenHistory)
   }
 
@@ -61,6 +73,7 @@ export class PlotmarkDatabase extends Dexie {
             ])
           : [await this.history.orderBy('id').last(), undefined]
         return {
+          revision,
           count,
           wateredCount: watered?.count ?? 0,
           record,
@@ -73,6 +86,36 @@ export class PlotmarkDatabase extends Dexie {
 
   observeGarden(revision: number | null) {
     return liveQuery(() => this.gardenSnapshot(revision))
+  }
+
+  observeHistory(start: number, end: number) {
+    return liveQuery(() =>
+      this.transaction('r', this.history, async () => {
+        const [before, records] = await Promise.all([
+          this.history.where('at').below(start).last(),
+          this.history.where('at').between(start, end, true, false).toArray(),
+        ])
+        return before ? [before, ...records] : records
+      }),
+    )
+  }
+
+  private pinnedCount() {
+    return this.tasks.filter(isPinned).limit(PIN_LIMIT).count()
+  }
+
+  setPinned(id: string, pinned: boolean) {
+    return this.transaction('rw', this.tasks, async () => {
+      const task = await this.tasks.get(id)
+      if (!task || task.completion) return 'unavailable'
+      if (pinned && !isPinned(task)) {
+        if ((await this.pinnedCount()) >= PIN_LIMIT) return 'full'
+        await this.tasks.update(id, { pinnedAt: Date.now() })
+      } else if (!pinned && isPinned(task)) {
+        await this.tasks.update(id, { pinnedAt: null })
+      }
+      return pinned ? 'pinned' : 'unpinned'
+    })
   }
 
   waterNewGrowth() {
@@ -138,7 +181,12 @@ export class PlotmarkDatabase extends Dexie {
           return false
         }
 
-        await this.tasks.update(id, { completion: null })
+        const slotTaken =
+          task.pinnedAt != null && (await this.pinnedCount()) >= PIN_LIMIT
+        await this.tasks.update(id, {
+          completion: null,
+          ...(slotTaken ? { pinnedAt: null } : {}),
+        })
         await this.growth.delete(id)
         const count = await this.growth.count()
         await this.history.add({ at: Date.now(), count })

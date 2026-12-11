@@ -1,40 +1,72 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Garden } from './components/Garden'
 import { Icon } from './components/Icon'
+import { Progress } from './components/Progress'
 import { QuickAdd, TaskDialog, type DialogAction } from './components/TaskForms'
 import { TaskRow } from './components/TaskRow'
+import { TaskSearch } from './components/TaskSearch'
 import { completionMessage } from './garden'
 import { useToday, useWorkspace, useWrite } from './hooks'
 import { db } from './storage'
-import { formatDate, groupTasks, type Task, type TaskView } from './tasks'
+import {
+  formatDate,
+  groupTasks,
+  isPinned,
+  type Task,
+  type TaskView,
+} from './tasks'
 
 const views = {
-  Open: ['No open tasks', 'Add a task to get started.'],
+  Open: ['No open tasks', 'Add a task when you have something to do.'],
   Today: ['Nothing due today', 'Tasks due today or overdue appear here.'],
   Completed: ['No completed tasks', 'Finished tasks appear here.'],
 } satisfies Record<TaskView, string[]>
 
-type Feedback = { message: string; undo?: { id: string; token: string } }
+const pages = [
+  { id: 'tasks', label: 'Tasks', icon: 'list' },
+  { id: 'garden', label: 'Garden', icon: 'garden' },
+  { id: 'progress', label: 'Progress', icon: 'progress' },
+] as const
 
-function currentPage() {
-  return window.location.hash === '#/garden' ? 'garden' : 'tasks'
-}
+type Feedback = { message: string; undo?: { id: string; token: string } }
+type TaskFocus = { id: string; pinned?: boolean }
 
 export function App() {
-  const [page, setPage] = useState(currentPage)
-  const previousPage = useRef(page)
+  const [location, setLocation] = useState(() => window.location.hash)
+  const [path, query] = location.slice(2).split('?')
+  const page = path === 'garden' || path === 'progress' ? path : 'tasks'
+  const previousLocation = useRef(location)
+  const params = new URLSearchParams(query)
+  const state = Number(params.get('state'))
+  const selectedDate = params.get('date')
   const [view, setView] = useState<TaskView>('Open')
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [pinNotice, setPinNotice] = useState<{
+    message: string
+    visible: boolean
+  } | null>(null)
   const [dialog, setDialog] = useState<DialogAction | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchReturn = useRef<HTMLElement | null>(null)
+  const [taskFocus, setTaskFocus] = useState<TaskFocus | null>(null)
+  const handledFocus = useRef<TaskFocus | null>(null)
   const tasksHeading = useRef<HTMLHeadingElement>(null)
   const today = useToday()
   const { workspace, retry } = useWorkspace()
   const { pending, error, write } = useWrite()
-  const grouped = workspace.data
-    ? groupTasks(workspace.data.tasks, today)
-    : null
+  const grouped = workspace.data && groupTasks(workspace.data.tasks, today)
   const ready = workspace.status === 'ready'
   const activeTasks = grouped?.[view] ?? []
+  const pinned = activeTasks
+    .filter(isPinned)
+    .sort((a, b) => a.pinnedAt! - b.pinnedAt!)
+  const unpinned = activeTasks.filter((task) => !isPinned(task))
 
   const focusTasks = useCallback(
     () => tasksHeading.current?.focus({ preventScroll: true }),
@@ -44,18 +76,81 @@ export function App() {
   useEffect(() => {
     function navigate() {
       setDialog(null)
-      setPage(currentPage())
+      setLocation(window.location.hash)
     }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
   useEffect(() => {
-    if (previousPage.current === page) return
-    previousPage.current = page
-    document.getElementById(page)?.focus({ preventScroll: true })
-    window.scrollTo(0, 0)
-  }, [page])
+    function shortcut(event: KeyboardEvent) {
+      if (
+        (!event.metaKey && !event.ctrlKey) ||
+        event.key.toLowerCase() !== 'k' ||
+        dialog
+      )
+        return
+      event.preventDefault()
+      if (searchOpen) return
+      searchReturn.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null
+      setSearchOpen(true)
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [dialog, searchOpen])
+
+  useLayoutEffect(() => {
+    if (previousLocation.current !== location) {
+      previousLocation.current = location
+      document.getElementById(page)?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+    }
+    if (page !== 'tasks' || !taskFocus || taskFocus === handledFocus.current)
+      return
+    const row = document.getElementById('task-' + taskFocus.id)
+    const task = workspace.data?.tasks.find(({ id }) => id === taskFocus.id)
+    if (
+      !row ||
+      !task ||
+      (taskFocus.pinned !== undefined && isPinned(task) !== taskFocus.pinned)
+    )
+      return
+    const target =
+      taskFocus.pinned === undefined
+        ? row
+        : row.querySelector<HTMLElement>('[data-task-menu]')
+    target?.focus({ preventScroll: true })
+    row.scrollIntoView({ block: 'nearest' })
+    handledFocus.current = taskFocus
+  }, [location, page, taskFocus, view, workspace.data])
+
+  function chooseTask(task: Task) {
+    setSearchOpen(false)
+    setView(task.completion ? 'Completed' : 'Open')
+    setTaskFocus({ id: task.id })
+    if (page !== 'tasks') window.location.hash = '#/tasks'
+  }
+
+  function changePin(task: Task) {
+    void write(async () => {
+      const result = await db.setPinned(task.id, !isPinned(task))
+      const messages = {
+        pinned: 'Added to Up next.',
+        unpinned: 'Removed from Up next.',
+        full: 'Up next is full. Unpin one of its three tasks first.',
+        unavailable: 'This task is no longer open.',
+      }
+      setPinNotice({
+        message: messages[result],
+        visible: result === 'full' || result === 'unavailable',
+      })
+      if (result === 'pinned' || result === 'unpinned')
+        setTaskFocus({ id: task.id, pinned: result === 'pinned' })
+    }, 'Couldn’t update Up next. Try again.')
+  }
 
   function changeStatus(task: Task) {
     if (task.completion) {
@@ -88,54 +183,75 @@ export function App() {
     }, 'Couldn’t undo the completion. Try Undo again.')
   }
 
+  function renderRows(tasks: Task[]) {
+    return (
+      <ul className="task-list">
+        {tasks.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            today={today}
+            disabled={!ready || pending}
+            changeStatus={changeStatus}
+            changePin={changePin}
+            openDialog={setDialog}
+            onFocusFallback={focusTasks}
+          />
+        ))}
+      </ul>
+    )
+  }
+
   return (
-    <>
-      <header className="masthead">
-        <div className="shell masthead-inner">
-          <div className="wordmark">
-            <img
-              src={`${import.meta.env.BASE_URL}sprout.svg`}
-              alt=""
-              width="34"
-              height="34"
-            />{' '}
-            Plotmark
-          </div>
-          <span className="local-note">
-            <Icon name="device" width="17" height="17" /> Stored in this browser
-          </span>
-          <nav className="primary-nav" aria-label="Workspace">
+    <div className="app-shell">
+      <aside className="sidebar">
+        <nav className="primary-nav" aria-label="Workspace">
+          {pages.map(({ id, label, icon }) => (
             <a
-              href="#/tasks"
-              aria-current={page === 'tasks' ? 'page' : undefined}
+              key={id}
+              href={`#/${id}`}
+              aria-current={page === id ? 'page' : undefined}
             >
-              Tasks
+              <Icon name={icon} width="17" height="17" /> {label}
             </a>
-            <a
-              href="#/garden"
-              aria-current={page === 'garden' ? 'page' : undefined}
-            >
-              Garden
-            </a>
-          </nav>
-        </div>
-      </header>
-      <main className="shell workspace">
+          ))}
+        </nav>
+        <span className="local-note">
+          <Icon name="device" width="15" height="15" /> Stored in this browser
+        </span>
+      </aside>
+      <main className={`workspace workspace-${page}`}>
         <div hidden={page !== 'tasks'}>
-          <header className="workspace-heading">
-            <h1 id="tasks" ref={tasksHeading} tabIndex={-1}>
-              Tasks
-            </h1>
-            <time dateTime={today} className="workspace-date">
-              <Icon name="calendar" width="16" height="16" />
-              {formatDate(today, {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-              })}
-            </time>
+          <header className="workspace-heading tasks-heading">
+            <div>
+              <h1 id="tasks" ref={tasksHeading} tabIndex={-1}>
+                Tasks
+              </h1>
+              <time dateTime={today} className="workspace-date">
+                {formatDate(today, {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+              </time>
+            </div>
+            <button
+              type="button"
+              className="button secondary search-open"
+              aria-label="Search tasks"
+              aria-keyshortcuts="Meta+K Control+K"
+              onClick={(event) => {
+                searchReturn.current = event.currentTarget
+                setSearchOpen(true)
+              }}
+            >
+              <Icon name="search" width="17" height="17" /> Search{' '}
+              <kbd>
+                {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}
+              </kbd>
+            </button>
           </header>
-          <section className="panel tasks" aria-labelledby="tasks">
+          <section className="tasks" aria-labelledby="tasks">
             <QuickAdd disabled={!ready} onAdd={() => setView('Open')} />
             <div className="view-switcher" role="group" aria-label="Task views">
               {(Object.keys(views) as TaskView[]).map((item) => (
@@ -191,45 +307,31 @@ export function App() {
                 </button>
               )}
             </div>
+            <p
+              className={pinNotice?.visible ? 'form-error' : 'visually-hidden'}
+              aria-live="polite"
+            >
+              {pinNotice?.message}
+            </p>
             {workspace.status === 'opening' && (
               <p className="opening" role="status">
                 Opening workspace…
               </p>
             )}
-            {activeTasks.length > 0 ? (
-              <ul className="task-list">
-                {activeTasks.map((task) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    today={today}
-                    disabled={!ready || pending}
-                    changeStatus={changeStatus}
-                    openDialog={setDialog}
-                    onFocusFallback={focusTasks}
-                  />
-                ))}
-              </ul>
-            ) : (
-              ready && (
-                <div className="empty-state">
-                  <div className="empty-icon">
-                    <Icon
-                      name={
-                        view === 'Today'
-                          ? 'calendar'
-                          : view === 'Completed'
-                            ? 'check'
-                            : 'list'
-                      }
-                      width="25"
-                      height="25"
-                    />
-                  </div>
-                  <h3>{views[view][0]}</h3>
-                  <p>{views[view][1]}</p>
-                </div>
-              )
+            {pinned.length > 0 && (
+              <section className="pinned-tasks" aria-labelledby="up-next">
+                <h2 id="up-next">
+                  <Icon name="pin" width="15" height="15" /> Up next
+                </h2>
+                {renderRows(pinned)}
+              </section>
+            )}
+            {unpinned.length > 0 && renderRows(unpinned)}
+            {ready && activeTasks.length === 0 && (
+              <div className="empty-state">
+                <h2>{views[view][0]}</h2>
+                <p>{views[view][1]}</p>
+              </div>
             )}
           </section>
         </div>
@@ -240,13 +342,38 @@ export function App() {
                 Garden
               </h1>
             </header>
-            <Garden />
+            <Garden
+              key={location}
+              initialRevision={
+                Number.isSafeInteger(state) && state > 0 ? state : null
+              }
+              initialDate={
+                selectedDate &&
+                /^\d{4}-\d{2}-\d{2}$/.test(selectedDate) &&
+                !Number.isNaN(Date.parse(selectedDate))
+                  ? selectedDate
+                  : null
+              }
+            />
           </>
         )}
-        <footer className="mobile-local">
-          <Icon name="device" width="17" height="17" /> Stored in this browser
-        </footer>
+        {page === 'progress' && <Progress today={today} />}
       </main>
+      {searchOpen && (
+        <TaskSearch
+          tasks={[...(grouped?.Open ?? []), ...(grouped?.Completed ?? [])]}
+          onChoose={chooseTask}
+          onDismiss={() => {
+            setSearchOpen(false)
+            if (
+              searchReturn.current?.getClientRects().length &&
+              searchReturn.current !== document.body
+            )
+              searchReturn.current.focus({ preventScroll: true })
+            else document.getElementById(page)?.focus({ preventScroll: true })
+          }}
+        />
+      )}
       {page === 'tasks' && dialog && (
         <TaskDialog
           action={dialog}
@@ -264,6 +391,6 @@ export function App() {
           }}
         />
       )}
-    </>
+    </div>
   )
 }

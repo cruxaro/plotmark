@@ -8,12 +8,21 @@ type Snapshot<T> =
 
 function useSnapshot<T>(query: () => Observable<T>) {
   const [snapshot, setSnapshot] = useState<Snapshot<T>>({ status: 'opening' })
+  const [settled, setSettled] = useState<{ query: typeof query } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const subscription = query().subscribe({
-      next: (data) => setSnapshot({ status: 'ready', data }),
-      error: () => setSnapshot(({ data }) => ({ status: 'error', data })),
+      next: (data) => {
+        setSnapshot({ status: 'ready', data })
+        setSettled((previous) =>
+          previous?.query === query ? previous : { query },
+        )
+      },
+      error: () => {
+        setSnapshot(({ data }) => ({ status: 'error', data }))
+        setSettled({ query })
+      },
     })
     return () => subscription.unsubscribe()
   }, [attempt, query])
@@ -24,7 +33,7 @@ function useSnapshot<T>(query: () => Observable<T>) {
     setAttempt((previous) => previous + 1)
   }
 
-  return { snapshot, retry }
+  return { snapshot, changing: settled?.query !== query, retry }
 }
 
 const observeWorkspace = () => db.observe()
@@ -36,6 +45,11 @@ export function useWorkspace() {
 
 export function useGarden(revision: number | null) {
   const query = useCallback(() => db.observeGarden(revision), [revision])
+  return useSnapshot(query)
+}
+
+export function useHistory(start: number, end: number) {
+  const query = useCallback(() => db.observeHistory(start, end), [start, end])
   return useSnapshot(query)
 }
 
