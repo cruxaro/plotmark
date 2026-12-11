@@ -568,7 +568,6 @@ export function mountGardenScene(
   let clock = 0
   let lastFrame: number | null = null
   let animation: number | null = null
-  let introduction: number | null = null
   let forestReveal: number | null = null
   let revealPoints: Point[] = []
   const bedTarget = new Vector3(clearing.x, 0.91, clearing.z)
@@ -648,12 +647,6 @@ export function mountGardenScene(
     }
   }
 
-  function stopIntroduction() {
-    if (introduction === null) return
-    introduction = null
-    resetCamera()
-  }
-
   function stopForestReveal() {
     if (forestReveal === null) return false
     forestReveal = null
@@ -676,15 +669,6 @@ export function mountGardenScene(
         if (!world || world.layers().regions < 1) forest.animate(clock)
         world?.animate(clock)
       }
-      if (introduction !== null) {
-        const t = Math.min(1, (now - introduction) / 1280)
-        const ease = t * t * (3 - 2 * t)
-        frameCamera(
-          target.copy(bedTarget).lerp(wideTarget, ease),
-          closeZoom() ** (1 - ease),
-        )
-        if (t === 1) introduction = null
-      }
       if (forestReveal !== null) {
         const t = Math.min(1, (now - forestReveal) / 660)
         if (t === 1) stopForestReveal()
@@ -701,7 +685,7 @@ export function mountGardenScene(
       (world || !view.overview) &&
       inView &&
       !document.hidden &&
-      (ambient || introduction !== null || forestReveal !== null)
+      (ambient || forestReveal !== null)
     if (running && animation === null)
       animation = requestAnimationFrame(animate)
     if (!running && animation !== null) {
@@ -727,7 +711,7 @@ export function mountGardenScene(
   resetCamera()
   resize()
   const observer = new ResizeObserver(() => {
-    const close = view && (view.close || view.focus) && introduction === null
+    const close = view && (view.close || view.focus)
     const zoom = close ? camera.zoom / (camera.top / 3.8) : 1
     resize()
     if (close) {
@@ -743,21 +727,11 @@ export function mountGardenScene(
   })
   visibility.observe(host)
   controls.addEventListener('change', draw)
-  function interruptIntroduction() {
-    introduction = null
-    updateAnimation()
-  }
-  controls.addEventListener('start', interruptIntroduction)
   canvas.addEventListener('webglcontextlost', onContextLost)
   document.addEventListener('visibilitychange', updateAnimation)
 
   return {
-    setView(
-      index: number,
-      growth: number,
-      next: ForestView | null,
-      intro: boolean,
-    ) {
+    setView(index: number, growth: number, next: ForestView | null) {
       const changedPlace =
         view?.visit !== next?.visit ||
         view?.overview !== next?.overview ||
@@ -768,10 +742,9 @@ export function mountGardenScene(
       const changedGrowth = next
         ? view?.count !== next.count
         : shownGrowth !== growth || shownBed !== index
-      if (!changedPlace && !changedGrowth && !intro) return
+      if (!changedPlace && !changedGrowth) return
       clearReveal()
       stopForestReveal()
-      if (changedPlace) introduction = null
       overview.root.visible = Boolean(next?.overview)
       forest.root.visible = Boolean(next && !next.overview)
       planter.visible = !next || (next.grove === 0 && !next.overview)
@@ -792,16 +765,8 @@ export function mountGardenScene(
       controls.maxZoom = next?.overview ? 3.3 : next ? 11.5 : 1.6
       world?.setView(next, changedPlace || shownBed === -1)
       scene.background = new Color(next ? 0xb8cdd0 : 0xc1d2ca)
-      if (
-        !world &&
-        (changedPlace || intro || (next?.overview && changedGrowth))
-      ) {
-        if (intro) {
-          introduction = performance.now()
-          frameCamera(bedTarget, closeZoom())
-        } else {
-          resetCamera()
-        }
+      if (!world && (changedPlace || (next?.overview && changedGrowth))) {
+        resetCamera()
         resize()
       }
       draw()
@@ -810,7 +775,6 @@ export function mountGardenScene(
     setMotion(enabled: boolean, reduce: boolean) {
       ambient = enabled && !reduce
       world?.reduceMotion(reduce)
-      if (!ambient) stopIntroduction()
       if (reduce) {
         clearReveal()
         stopForestReveal()
@@ -852,7 +816,6 @@ export function mountGardenScene(
         world.move(action)
         return
       }
-      stopIntroduction()
       if (action === 'reset') resetCamera()
       if (action === 'left' || action === 'right') {
         camera.position.sub(controls.target)
@@ -883,7 +846,6 @@ export function mountGardenScene(
       document.removeEventListener('visibilitychange', updateAnimation)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       controls.removeEventListener('change', draw)
-      controls.removeEventListener('start', interruptIntroduction)
       world?.dispose()
       overview.dispose()
       forest.dispose()

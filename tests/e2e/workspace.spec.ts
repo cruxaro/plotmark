@@ -139,6 +139,8 @@ test('add, edit, complete, undo, reopen, and delete with persistence', async ({
 test('matures plants, prevents repeat submissions, rolls over, and browses beds', async ({
   page,
 }) => {
+  test.setTimeout(60000)
+  await useStillGarden(page)
   await openWorkspace(page)
   await draftTitle(page).fill('   ')
   await draftTitle(page).press('Enter')
@@ -1088,11 +1090,10 @@ test('keeps a large saved forest navigable at 320 px and respects reduced motion
     expect(turned.equals(initial)).toBe(false)
     await view(page, 'Reset view').press('Enter')
     expect((await canvas.screenshot()).equals(turned)).toBe(false)
-    await expect
-      .poll(() =>
-        page.evaluate(() => localStorage.getItem('plotmark.forest-visited')),
-      )
-      .toBe('1')
+    await expect(page.locator('.workspace-garden .bed-stage')).toHaveAttribute(
+      'data-scale',
+      'Garden',
+    )
   }
   await page.getByText('Jump to a grove', { exact: true }).click()
   await page.getByLabel('Grove number').fill('101')
@@ -1119,7 +1120,7 @@ test('keeps a large saved forest navigable at 320 px and respects reduced motion
 
 type TrackedWindow = typeof window & { gardenFrames: () => number }
 
-test('remembers the valley reveal and lets the viewer pause wildlife motion', async ({
+test('opens the close garden and remembers paused wildlife motion', async ({
   page,
   browserName,
 }) => {
@@ -1152,17 +1153,20 @@ test('remembers the valley reveal and lets the viewer pause wildlife motion', as
     return
   }
 
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('plotmark.forest-visited')),
-    )
-    .toBe('1')
+  await expect(page.locator('.workspace-garden .bed-stage')).toHaveAttribute(
+    'data-scale',
+    'Garden',
+  )
   await pause.press('Enter')
   await expect(pause).toHaveAttribute('aria-pressed', 'true')
   await page.reload()
   await expect(pause).toHaveAttribute('aria-pressed', 'true', {
     timeout: 20000,
   })
+  await expect(page.locator('.workspace-garden .bed-stage')).toHaveAttribute(
+    'data-scale',
+    'Garden',
+  )
   await canvas.evaluate((element) =>
     element.scrollIntoView({ block: 'center' }),
   )

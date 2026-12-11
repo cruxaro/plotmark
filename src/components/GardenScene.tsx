@@ -7,7 +7,6 @@ import {
   type ReactNode,
 } from 'react'
 import { bedGrowth, type WateringRange } from '../garden'
-import { forestPreference, saveForestPreference } from '../forest-preferences'
 import type { Point } from '../forest'
 import type { RegionId } from '../regions'
 import type { WorldScale } from '../world-progress'
@@ -33,7 +32,6 @@ export function GardenScene({
   description,
   reveal,
   forest,
-  introduce,
   paused,
   toggleMotion,
   toolbar,
@@ -52,7 +50,6 @@ export function GardenScene({
   description: string
   reveal: WateringRange | null
   forest: ForestView | null
-  introduce: boolean
   paused: boolean
   toggleMotion?: () => void
   toolbar?: ReactNode
@@ -68,7 +65,6 @@ export function GardenScene({
 }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene | null>(null)
-  const introduced = useRef(false)
   const played = useRef<WateringRange | null>(null)
   const arrived = useRef<Point[] | null>(null)
   const descriptionId = useId()
@@ -94,19 +90,8 @@ export function GardenScene({
   const chooseGrove = useEffectEvent((grove: number) => onGrove?.(grove))
   const resetView = useEffectEvent(() => onReset?.())
   const drawView = useEffectEvent((controller: Scene) => {
-    const first = Boolean(
-      forest &&
-      !preview &&
-      introduce &&
-      !introduced.current &&
-      !forestPreference('visited'),
-    )
-    controller.setView(bed, growth, forest, first && !reduced && !paused)
+    controller.setView(bed, growth, forest)
     controller.setMotion(!paused && !preview && !suspended, reduced)
-    if (first) {
-      introduced.current = true
-      saveForestPreference('visited', true)
-    }
   })
 
   useEffect(() => {
@@ -165,17 +150,11 @@ export function GardenScene({
     overview,
     visit,
     focus,
-    introduce,
     paused,
     reduced,
     preview,
     suspended,
   ])
-
-  useEffect(() => {
-    if (state === 'fallback' && isForest && introduce)
-      saveForestPreference('visited', true)
-  }, [state, isForest, introduce])
 
   useEffect(() => {
     const controller = scene.current

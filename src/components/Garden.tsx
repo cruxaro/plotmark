@@ -21,7 +21,7 @@ import {
   type Point,
   type Resident,
 } from '../forest'
-import { forestPreference, saveForestPreference } from '../forest-preferences'
+import { motionPaused, saveMotionPaused } from '../forest-preferences'
 import { useGarden, useWrite } from '../hooks'
 import { db } from '../storage'
 import { formatDate } from '../tasks'
@@ -95,7 +95,7 @@ export function Garden({
               : { kind: 'region', id: initialDestination }
             : null,
   )
-  const [paused, setPaused] = useState(() => forestPreference('paused'))
+  const [paused, setPaused] = useState(motionPaused)
   const [reveal, setReveal] = useState<WateringRange | null>(null)
   const [waterMessage, setWaterMessage] = useState('')
   const [cameraVisit, setCameraVisit] = useState(0)
@@ -278,7 +278,7 @@ export function Garden({
   }
 
   function toggleMotion() {
-    saveForestPreference('paused', !paused)
+    saveMotionPaused(!paused)
     setPaused(!paused)
   }
 
@@ -457,14 +457,6 @@ export function Garden({
                   : bedDescription
               }
               forest={forest}
-              introduce={
-                !switching &&
-                revision === null &&
-                !record &&
-                !place &&
-                !isOverview &&
-                grove === 0
-              }
               paused={paused}
               toggleMotion={toggleMotion}
               reveal={

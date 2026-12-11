@@ -225,7 +225,6 @@ export function Journey({
                 }
                 reveal={null}
                 forest={art}
-                introduce={false}
                 paused
               >
                 {art ? (
