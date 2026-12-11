@@ -50,6 +50,7 @@ export function makeOverviewArt() {
   const canopy = new IcosahedronGeometry(1, 0)
   const needle = new ConeGeometry(1, 1, 5)
   const timber = new BoxGeometry(1, 1, 1)
+  const basin = new MeshBasicMaterial({ color: 0x6895a0 })
   const surface = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -76,6 +77,15 @@ export function makeOverviewArt() {
   function place(count: number) {
     clear()
     const extent = overviewExtent(count)
+    // The near mouth of the river reaches the sea on the same regional map.
+    const sea = new Mesh(timber, basin)
+    sea.position.set(0, -1.73, Math.min(12, extent * 0.1))
+    sea.scale.set(
+      Math.max(145, extent * 1.6),
+      0.1,
+      Math.min(90, extent * 0.65 + 12),
+    )
+    root.add(sea)
     const steps = Math.min(325, Math.ceil(extent * 1.45))
     const land = facets()
     const water = facets()
@@ -98,8 +108,8 @@ export function makeOverviewArt() {
     }
     function cliff(a: XYZ, b: XYZ) {
       const floor = ([x, , z]: XYZ): XYZ => [x, -2.5, z]
-      land.tri(a, b, floor(a), 0x414141)
-      land.tri(floor(a), b, floor(b), 0x2d2d2d)
+      land.tri(a, b, floor(a), 0x657452)
+      land.tri(floor(a), b, floor(b), 0x626247)
     }
     let near = row(0)
     for (let c = 0; c < near.length - 1; c++) cliff(near[c], near[c + 1])
@@ -113,14 +123,14 @@ export function makeOverviewArt() {
         const height = near[column][1]
         const tone =
           height > 4.8
-            ? 0x8d8d8d
+            ? 0x84916f
             : height < 0.7
-              ? 0x898989
+              ? 0x9da673
               : habitat >= 5000
-                ? 0x666666
+                ? 0xa5a063
                 : habitat >= 2500
-                  ? 0x7b7b7b
-                  : 0x727272
+                  ? 0x769165
+                  : 0x78945f
         const grain = 0.92 + scatter(step * 43 + column * 123) * 0.16
         land.tri(near[column], near[column + 1], far[column], tone, grain)
         land.tri(
@@ -145,7 +155,7 @@ export function makeOverviewArt() {
         const right = wet(a, (part + 1) / 2 - 1)
         const next = wet(b, part / 2 - 1)
         const nextRight = wet(b, (part + 1) / 2 - 1)
-        const tint = [0xc9c9c9, 0xababab, 0xb8b8b8, 0xd8d8d8][part]
+        const tint = [0x80b0ae, 0x6294a6, 0x73a2ad, 0x9dc1b8][part]
         water.tri(
           left,
           right,
@@ -162,8 +172,8 @@ export function makeOverviewArt() {
           flank * 0.29
         return [x, y(x, distance) + 0.16, -distance]
       }
-      paths.tri(track(a, -1), track(a, 1), track(b, -1), 0xb6b6b6)
-      paths.tri(track(b, -1), track(a, 1), track(b, 1), 0xb6b6b6)
+      paths.tri(track(a, -1), track(a, 1), track(b, -1), 0xbcad84)
+      paths.tri(track(b, -1), track(a, 1), track(b, 1), 0xbcad84)
       near = far
     }
     for (const [mesh, material] of [
@@ -201,7 +211,7 @@ export function makeOverviewArt() {
         transforms.updateMatrix()
         mesh.setMatrixAt(index, transforms.matrix)
         const tint =
-          species === 'Birch' || species === 'Alder' ? 0x555555 : 0x282828
+          species === 'Birch' || species === 'Alder' ? 0xac9e55 : 0x486f4e
         mesh.setColorAt(
           index,
           color
@@ -233,7 +243,7 @@ export function makeOverviewArt() {
       transforms.rotation.set(0, i * 2.4, 0.07)
       transforms.updateMatrix()
       outcrops.setMatrixAt(i, transforms.matrix)
-      outcrops.setColorAt(i, color.setHex(i % 6 ? 0x747474 : 0xb3b3b3))
+      outcrops.setColorAt(i, color.setHex(i % 6 ? 0x8d9174 : 0xc6b896))
     }
     populations.push(outcrops)
     root.add(outcrops)
@@ -267,7 +277,8 @@ export function makeOverviewArt() {
     dispose() {
       clear()
       for (const geometry of [canopy, needle, timber]) geometry.dispose()
-      for (const material of [surface, silver, trees, mist]) material.dispose()
+      for (const material of [surface, silver, trees, mist, basin])
+        material.dispose()
     },
   }
 }

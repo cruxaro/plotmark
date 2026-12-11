@@ -1,12 +1,12 @@
 import { planting, type Stage, type Variety } from '../garden'
 
 const palettes: Record<Variety, [string, string]> = {
-  Basil: ['#616161', '#8a8a8a'],
-  Calendula: ['#717171', '#a0a0a0'],
-  Oats: ['#717171', '#8f8f8f'],
-  Nasturtium: ['#686868', '#797979'],
-  Fern: ['#616161', '#858585'],
-  Chamomile: ['#6a6a6a', '#f0f0f0'],
+  Basil: ['#417752', '#83a567'],
+  Calendula: ['#688f48', '#f1a955'],
+  Oats: ['#688f48', '#c7ac60'],
+  Nasturtium: ['#527c48', '#d87847'],
+  Fern: ['#417752', '#78a26c'],
+  Chamomile: ['#688854', '#fff5d4'],
 }
 
 export function Plant({ stage, variety }: { stage: Stage; variety: Variety }) {
@@ -66,7 +66,7 @@ export function Plant({ stage, variety }: { stage: Stage; variety: Variety }) {
               <circle cx="14" cy="-39" r="5.5" />
               <path
                 d="M-12-37h.01M1-44h.01m13 5h.01"
-                stroke={variety === 'Chamomile' ? '#727272' : '#4c4c4c'}
+                stroke={variety === 'Chamomile' ? '#c18e47' : '#875533'}
                 strokeWidth="3.5"
                 strokeLinecap="round"
               />
@@ -114,7 +114,7 @@ export function BedArt({ bed, growth }: { bed: number; growth: number }) {
       <path d="m48 130 124-67 174 77-126 73Z" fill="#1e1e1e" />
       <g
         fill="none"
-        stroke="#8b8b8b"
+        stroke="#a48765"
         strokeWidth="1.7"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -128,14 +128,14 @@ export function BedArt({ bed, growth }: { bed: number; growth: number }) {
       <path
         d="m64 124 157 74 109-56v-16l-156-73L64 108Z"
         fill="#9a9a9a"
-        stroke="#6c6c6c"
+        stroke="#866e52"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
       <path
         d="M64 108 174 53l156 73-109 57Z"
         fill="#c2c2c2"
-        stroke="#6c6c6c"
+        stroke="#866e52"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
@@ -149,14 +149,14 @@ export function BedArt({ bed, growth }: { bed: number; growth: number }) {
       <path
         d="m221 183 109-57v16l-109 56Z"
         fill="#7f7f7f"
-        stroke="#6c6c6c"
+        stroke="#866e52"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
       <path
         d="m71 118 64 30m10 5 67 32m20-1 47-24m11-6 30-15"
         fill="none"
-        stroke="#6c6c6c"
+        stroke="#866e52"
         strokeOpacity=".48"
         strokeWidth="1.2"
         strokeLinecap="round"

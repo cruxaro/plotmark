@@ -1,4 +1,9 @@
 import { GROWTH_PER_BED } from './garden'
+import {
+  worldDiscoveries,
+  type SiteId,
+  type WorldAnimal,
+} from './world-progress'
 import { groveRegion, regions, regionGrove, TREES_PER_GROVE } from './regions'
 
 export { TREES_PER_GROVE } from './regions'
@@ -7,7 +12,15 @@ export const valleyStart = -17
 export const valleyEnd = valleyStart + groveLength
 export const clearing = { x: -6.7, z: 5.25 }
 
-export type Point = { x: number; z: number; height?: number; zoom?: number }
+export type Point = {
+  x: number
+  z: number
+  height?: number
+  zoom?: number
+  angle?: number
+  lift?: number
+  distance?: number
+}
 export type TreeSpecies =
   'Pine' | 'Oak' | 'Birch' | 'Willow' | 'Alder' | 'Fir' | 'Cedar' | 'Yew'
 export type Animal =
@@ -21,6 +34,7 @@ export type Animal =
   | 'Owl'
   | 'Elk'
   | 'Hawk'
+  | WorldAnimal
 export type Resident = TreeSpecies | Animal
 
 export const fieldNotes: Record<Resident, string> = {
@@ -42,6 +56,17 @@ export const fieldNotes: Record<Resident, string> = {
   Rabbit: 'Forages in the grass at the grove’s edge.',
   Heron: 'Wades in the shallows by a river bend.',
   Deer: 'Browses among the trees on the far bank.',
+  Dog: 'Rests on the cottage porch and trots by the gate.',
+  Cat: 'Suns itself on the farmhouse wall.',
+  Sparrows: 'Hop and perch near Willow Bend.',
+  Kingfisher: 'Dives from a perch over the river.',
+  Hens: 'Forage by the barn and field path.',
+  Sheep: 'Graze together inside the field fence.',
+  'River dolphin': 'Surfaces in the deep river bend.',
+  Eagle: 'Circles over the Highland ridge.',
+  Cows: 'Browse in the outer pasture.',
+  Octopus: 'Crawls among the stones in the estuary.',
+  Lions: 'Rest under the shade trees at the grassland edge.',
 }
 
 const wildlifeArrivals: { name: Animal; at: number; grove: number }[] = [
@@ -56,6 +81,11 @@ const wildlifeArrivals: { name: Animal; at: number; grove: number }[] = [
   { name: 'Owl', at: 500, grove: regionGrove(regions[3]) },
   { name: 'Elk', at: 1000, grove: regionGrove(regions[4]) },
   { name: 'Hawk', at: 2500, grove: regionGrove(regions[5]) },
+  ...worldDiscoveries.flatMap((entry) =>
+    'animal' in entry
+      ? [{ name: entry.animal, at: entry.at, grove: entry.grove }]
+      : [],
+  ),
 ]
 
 export const treeDiscoveries = [
@@ -104,7 +134,8 @@ export function riverWidth(grove: number, z: number) {
   return (
     1.95 +
     0.32 * Math.sin((z - grove * groveLength) * 0.35 + 1.6) +
-    (grove % 3 === 2 ? cove * 0.45 : 0)
+    (grove % 3 === 2 ? cove * 0.45 : 0) +
+    (grove === 30 ? cove * 1.6 : grove === 103 ? cove * 2.85 : 0)
   )
 }
 
@@ -140,9 +171,9 @@ const plantingSpots: [number, number, TreeSpecies][] = [
   [-5.05, -12.2, 'Birch'],
   [-3.25, -13.8, 'Willow'],
   [6.1, -12.5, 'Pine'],
-  [-7.65, 10.9, 'Oak'],
-  [-13.5, 9.6, 'Pine'],
-  [-5.4, 12.2, 'Birch'],
+  [-13.2, 11.7, 'Oak'],
+  [-14.2, 8.9, 'Pine'],
+  [6.4, 12.2, 'Birch'],
   [-14.65, 0.65, 'Oak'],
   [7.9, 2.9, 'Birch'],
   [4.8, 3, 'Oak'],
@@ -157,8 +188,10 @@ export function groveTree(
   const seed = (grove % 1009) * TREES_PER_GROVE + slot
   const shift = grove === 0 ? 0 : (scatter(seed) - 0.5) * 1.15
   const z = depth + shift
-  const x =
-    riverX(grove, z) + bank + (grove ? (scatter(seed + 21) - 0.5) * 0.7 : 0)
+  const center = riverX(grove, z)
+  const width = riverWidth(grove, z)
+  const inset = bank + (grove ? (scatter(seed + 21) - 0.5) * 0.7 : 0)
+  const x = center + Math.sign(inset) * Math.max(width + 0.57, Math.abs(inset))
   const plantedAt = GROWTH_PER_BED + grove * TREES_PER_GROVE + slot + 1
   const discovered = treeDiscoveries.findLast(({ at }) => at <= plantedAt)
   const varied =
@@ -184,7 +217,7 @@ export function groveTree(
     ),
   )
   return {
-    x: species === 'Alder' ? riverX(grove, z) - riverWidth(grove, z) - 1.02 : x,
+    x: species === 'Alder' ? center - width - 1.02 : x,
     z,
     species,
     size:
@@ -216,10 +249,90 @@ export function groveWildlife(contributions: number, grove: number) {
     .map(({ name }) => name)
 }
 
+export function sitePoint(id: SiteId, grove: number): Point {
+  switch (id) {
+    case 'cottage':
+    case 'dog':
+      return { x: -10.3, z: 2.35, height: id === 'dog' ? 0.6 : 1.15 }
+    case 'farmhouse':
+    case 'cat':
+      return {
+        x: trailX(grove, 4) - 2.8,
+        z: 4,
+        height: id === 'cat' ? 0.7 : 1.4,
+      }
+    case 'field':
+    case 'hens':
+    case 'orchard':
+    case 'barn':
+    case 'sheep':
+    case 'tractor':
+    case 'cows': {
+      const z =
+        id === 'barn' || id === 'hens' ? -3.5 : id === 'orchard' ? 6.8 : 2.9
+      return {
+        x: riverX(grove, z) - 5.8,
+        z,
+        height: 0.9,
+        angle: 0.88,
+        lift: 4.9,
+        distance: 9.1,
+      }
+    }
+    case 'stone-crossing':
+      return {
+        x: riverX(grove, -1),
+        z: -1,
+        height: 0.55,
+        lift: 3.2,
+        angle: 0.35,
+      }
+    case 'hill-cottage':
+      return { x: trailX(grove, 2.2) - 2, z: 2.2, height: 1.05, lift: 2.4 }
+    case 'hamlet':
+      return { x: trailX(grove, 3) - 2, z: 3, height: 1.1 }
+    case 'sparrows':
+      return { x: trailX(grove, -2) + 1.15, z: -2, height: 0.8 }
+    case 'kingfisher':
+      return { x: riverX(grove, 1.9) - 1.9, z: 1.9, height: 1.05 }
+    case 'dolphin':
+      return {
+        x: riverX(grove, 0.3),
+        z: 0.3,
+        height: 0.39,
+        angle: -0.1,
+        lift: 2.1,
+      }
+    case 'eagle':
+      return {
+        x: riverX(grove, -3.4) - 0.9,
+        z: -3.4,
+        height: 6.7,
+        angle: 0.58,
+        distance: 11.3,
+        lift: 3.1,
+      }
+    case 'octopus':
+      return {
+        x: riverX(grove, 3.2) + riverWidth(grove, 3.2) * 0.6,
+        z: 3.2,
+        height: 0.32,
+        angle: -0.34,
+        lift: 2.65,
+      }
+    case 'lions':
+      return { x: riverX(grove, 2.1) + 6.9, z: 2.1, height: 0.95 }
+  }
+}
+
 export function wildlifePoint(animal: Animal, grove = 0): Point {
   if (animal === 'Deer' && grove > 0) {
     return { x: riverX(grove, -3) + 4.8, z: -3, height: 0.9, zoom: 1.48 }
   }
+  const site = worldDiscoveries.find(
+    (entry) => 'animal' in entry && entry.animal === animal,
+  )
+  if (site) return sitePoint(site.id, grove)
   switch (animal) {
     case 'Beaver':
       return {
@@ -246,7 +359,14 @@ export function wildlifePoint(animal: Animal, grove = 0): Point {
         zoom: 1.5,
       }
     case 'Rabbit':
-      return { x: trailX(0, 1.3) - 1.38, z: 1.3, height: 0.32, zoom: 1.7 }
+      return {
+        x: trailX(0, 1.3) - 1.38,
+        z: 1.3,
+        height: 0.32,
+        angle: -0.34,
+        lift: 2.65,
+        zoom: 1.7,
+      }
     case 'Heron':
       return {
         x: riverX(0, 4.5) - riverWidth(0, 4.5) * 0.77,
@@ -257,6 +377,7 @@ export function wildlifePoint(animal: Animal, grove = 0): Point {
     case 'Deer':
       return { x: riverX(0, -7.6) + 5.65, z: -7.6, height: 0.83, zoom: 1.46 }
   }
+  return { x: trailX(grove, 0), z: 0 }
 }
 
 export function forestArrival(from: number, to: number) {

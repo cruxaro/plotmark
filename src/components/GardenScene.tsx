@@ -8,6 +8,9 @@ import {
 } from 'react'
 import { bedGrowth, type WateringRange } from '../garden'
 import { forestPreference, saveForestPreference } from '../forest-preferences'
+import type { Point } from '../forest'
+import type { RegionId } from '../regions'
+import type { WorldScale } from '../world-progress'
 import type {
   CameraAction,
   ForestView,
@@ -34,8 +37,12 @@ export function GardenScene({
   paused,
   toggleMotion,
   toolbar,
+  soundControl,
   preview = false,
   suspended = false,
+  onScale,
+  onRegion,
+  arrivals,
   children,
 }: {
   bed: number
@@ -47,18 +54,28 @@ export function GardenScene({
   paused: boolean
   toggleMotion?: () => void
   toolbar?: ReactNode
+  soundControl?: ReactNode
   preview?: boolean
   suspended?: boolean
+  onScale?: (scale: WorldScale) => void
+  onRegion?: (region: RegionId) => void
+  arrivals?: Point[]
   children: ReactNode
 }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene | null>(null)
   const introduced = useRef(false)
   const played = useRef<WateringRange | null>(null)
+  const arrived = useRef<Point[] | null>(null)
   const descriptionId = useId()
   const [state, setState] = useState<'loading' | 'ready' | 'fallback'>(
     'loading',
   )
+  const [scale, setScale] = useState<WorldScale>('Garden')
+  const updateScale = useEffectEvent((value: WorldScale) => {
+    setScale(value)
+    onScale?.(value)
+  })
   const [reduced, setReduced] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
@@ -66,8 +83,10 @@ export function GardenScene({
   const forestCount = forest?.count
   const close = forest?.close
   const overview = forest?.overview
+  const visit = forest?.visit
   const focus = forest?.focus
   const isForest = forest !== null
+  const chooseRegion = useEffectEvent((region: RegionId) => onRegion?.(region))
   const drawView = useEffectEvent((controller: Scene) => {
     const first = Boolean(
       forest &&
@@ -98,11 +117,16 @@ export function GardenScene({
     void import('./garden-renderer')
       .then(({ mountGardenScene }) => {
         if (cancelled) return
-        const controller = mountGardenScene(element, () => {
-          scene.current?.dispose()
-          scene.current = null
-          setState('fallback')
-        })
+        const controller = mountGardenScene(
+          element,
+          () => {
+            scene.current?.dispose()
+            scene.current = null
+            setState('fallback')
+          },
+          preview ? undefined : updateScale,
+          preview ? undefined : chooseRegion,
+        )
         if (!controller) {
           setState('fallback')
           return
@@ -122,7 +146,7 @@ export function GardenScene({
       scene.current?.dispose()
       scene.current = null
     }
-  }, [])
+  }, [preview])
 
   useEffect(() => {
     if (scene.current) drawView(scene.current)
@@ -133,6 +157,7 @@ export function GardenScene({
     forestCount,
     close,
     overview,
+    visit,
     focus,
     introduce,
     paused,
@@ -167,6 +192,13 @@ export function GardenScene({
     return () => controller.stopReveal()
   }, [bed, isForest, grove, overview, reduced, reveal, state])
 
+  useEffect(() => {
+    if (!arrivals?.length || arrived.current === arrivals || state !== 'ready')
+      return
+    arrived.current = arrivals
+    if (!reduced) scene.current?.revealArrivals(arrivals)
+  }, [arrivals, reduced, state])
+
   return (
     <>
       {!preview && (toolbar || state === 'ready') && (
@@ -189,32 +221,39 @@ export function GardenScene({
                   {text}
                 </button>
               ))}
-              {forest && !forest.overview && !reduced && (
+              {forest && !reduced && (
                 <button
                   className="button secondary motion-control"
                   type="button"
+                  aria-label="Pause motion"
                   aria-pressed={paused}
                   onClick={toggleMotion}
                 >
-                  Pause motion
+                  <span aria-hidden="true">{paused ? '▶' : 'Ⅱ'}</span>
                 </button>
               )}
             </div>
           )}
+          {soundControl}
         </div>
       )}
-      <div className={forest ? 'bed-stage valley-stage' : 'bed-stage'}>
+      <div
+        className={forest ? 'bed-stage valley-stage' : 'bed-stage'}
+        data-scale={preview ? undefined : scale}
+      >
         <div
           className="garden-image"
           role="img"
           aria-label={
-            forest
-              ? forest.overview
-                ? 'Forest overview'
-                : forest.close
-                  ? 'Trailhead clearing'
-                  : 'River valley, Grove ' + (forest.grove + 1)
-              : 'Garden bed ' + (bed + 1)
+            !preview && scale === 'Globe'
+              ? 'World globe'
+              : forest
+                ? forest.overview || scale === 'Regions'
+                  ? 'Forest overview'
+                  : forest.close
+                    ? 'Trailhead clearing'
+                    : 'River valley, Grove ' + (forest.grove + 1)
+                : 'Garden bed ' + (bed + 1)
           }
           aria-describedby={descriptionId}
         >
@@ -235,6 +274,11 @@ export function GardenScene({
           )}
         </div>
       </div>
+      {!preview && state === 'ready' && (
+        <p className="world-scale" aria-live="polite">
+          {scale}
+        </p>
+      )}
       {!preview && state === 'fallback' && (
         <p className="garden-fallback">
           Still view. Interactive 3D is unavailable in this browser.

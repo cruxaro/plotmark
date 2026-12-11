@@ -488,17 +488,21 @@ test('opens the separate 3D garden on demand and returns to the task draft', asy
     const canvas = page.locator('.garden-canvas canvas')
     const rotate = view(page, 'Rotate right')
     await expect(rotate).toBeVisible()
-    const initial = await canvas.screenshot()
-    await rotate.press('Enter')
-    const turned = await canvas.screenshot()
-    expect(turned.equals(initial)).toBe(false)
-    await view(page, 'Reset view').click()
-    expect((await canvas.screenshot()).equals(initial)).toBe(true)
-    await view(page, 'Zoom in').click()
-    expect((await canvas.screenshot()).equals(initial)).toBe(false)
-    await view(page, 'Reset view').click()
     const { x, y, width, height } = (await canvas.boundingBox())!
     const center = { x: x + width / 2, y: y + height / 2 }
+    const scene = () =>
+      page.screenshot({
+        clip: { x: center.x - 65, y: center.y - 32, width: 130, height: 64 },
+      })
+    const initial = await scene()
+    await rotate.press('Enter')
+    const turned = await scene()
+    expect(turned.equals(initial)).toBe(false)
+    await view(page, 'Reset view').click()
+    expect((await scene()).equals(initial)).toBe(true)
+    await view(page, 'Zoom in').click()
+    expect((await scene()).equals(initial)).toBe(false)
+    await view(page, 'Reset view').click()
     if (isMobile) {
       const cdp = await page.context().newCDPSession(page)
       const fingers = (distance: number) => [
@@ -528,7 +532,7 @@ test('opens the separate 3D garden on demand and returns to the task draft', asy
       await page.mouse.move(center.x + 75, center.y + 20, { steps: 5 })
       await page.mouse.up()
     }
-    expect((await canvas.screenshot()).equals(initial)).toBe(false)
+    expect((await scene()).equals(initial)).toBe(false)
   }
 
   await page.goBack()

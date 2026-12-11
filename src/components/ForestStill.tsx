@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import {
   clearing,
+  sitePoint,
   groveWildlife,
   groveTrees,
   riverWidth,
@@ -18,17 +19,18 @@ import {
   overviewRiverWidth,
   overviewTrees,
 } from '../landscape'
+import { discoveriesIn } from '../world-progress'
 import type { ForestView } from './garden-renderer'
 
 const treeColors = {
-  Oak: '#8a8a8a',
-  Birch: '#a7a7a7',
-  Pine: '#6d6d6d',
-  Willow: '#676767',
-  Alder: '#909090',
-  Fir: '#474747',
-  Cedar: '#555555',
-  Yew: '#424242',
+  Oak: '#608348',
+  Birch: '#bd9f5c',
+  Pine: '#507853',
+  Willow: '#6c9055',
+  Alder: '#929e58',
+  Fir: '#3e684c',
+  Cedar: '#526a43',
+  Yew: '#3e6850',
 }
 
 const OverviewStill = memo(function OverviewStill({
@@ -73,19 +75,19 @@ const OverviewStill = memo(function OverviewStill({
     <svg className="forest-still-art" aria-hidden="true" viewBox={area}>
       <polygon
         points={polygon(borders)}
-        fill="#646464"
-        stroke="#898989"
+        fill="#6f8e62"
+        stroke="#a5a673"
         strokeWidth="1.6"
       />
       <polygon
         points={polygon(
           shape((d, side) => overviewRiver(d) + side * overviewRiverWidth(d)),
         )}
-        fill="#c4c4c4"
+        fill="#8ab7bf"
       />
       <path
         d={dots}
-        stroke="#303030"
+        stroke="#456f50"
         strokeWidth="1.14"
         strokeLinecap="round"
       />
@@ -243,6 +245,33 @@ export function ForestStill({ view }: { view: ForestView }) {
           fill="none"
         />
       )}
+      {discoveriesIn(count, grove)
+        .filter((site) => !('animal' in site))
+        .map((site) => {
+          const { x, z } = sitePoint(site.id, grove)
+          const p = plot(x, z)
+          return (
+            <g key={site.id} transform={`translate(${p.x}, ${p.y})`}>
+              {site.id === 'field' ||
+              site.id === 'tractor' ||
+              site.id === 'orchard' ? (
+                <path
+                  d="M-11 4L1 9 12 1 0-4Z"
+                  fill="#ad9964"
+                  stroke="#6f654b"
+                  strokeWidth="1.3"
+                />
+              ) : (
+                <path
+                  d="M-8 5V-3L0-10 9-4V4L1 8Z"
+                  fill="#b78861"
+                  stroke="#665445"
+                  strokeWidth="1.6"
+                />
+              )}
+            </g>
+          )
+        })}
     </svg>
   )
 }

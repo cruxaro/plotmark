@@ -14,7 +14,7 @@ export type HistoryRecord = {
   count: number
   starting?: true
 }
-type WateredGrowth = { id: 'watered'; count: number }
+type Presentation = { id: 'watered' | `arrival:${string}`; count: number }
 
 async function startGardenHistory(transaction: Transaction) {
   const count = await transaction.table('growth').count()
@@ -28,7 +28,7 @@ export class PlotmarkDatabase extends Dexie {
   tasks!: EntityTable<Task, 'id'>
   growth!: EntityTable<Contribution, 'taskId'>
   history!: EntityTable<HistoryRecord, 'id'>
-  presentation!: EntityTable<WateredGrowth, 'id'>
+  presentation!: EntityTable<Presentation, 'id'>
 
   constructor(name = 'plotmark') {
     super(name)
@@ -82,6 +82,21 @@ export class PlotmarkDatabase extends Dexie {
         }
       },
     )
+  }
+
+  claimArrivals(candidates: readonly { id: string; at: number }[]) {
+    return this.transaction('rw', this.growth, this.presentation, async () => {
+      const count = await this.growth.count()
+      const arrivals: string[] = []
+      for (const candidate of candidates) {
+        const id = `arrival:${candidate.id}` as const
+        if (candidate.at <= count && !(await this.presentation.get(id))) {
+          await this.presentation.add({ id, count })
+          arrivals.push(candidate.id)
+        }
+      }
+      return arrivals
+    })
   }
 
   observeGarden(revision: number | null) {

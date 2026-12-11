@@ -927,7 +927,7 @@ input::placeholder {
   display: block;
 }
 .chart-unrecorded {
-  fill: #1d1d1d;
+  fill: var(--chart-floor);
 }
 .chart-gridline {
   stroke: var(--divider);
@@ -963,7 +963,7 @@ input::placeholder {
   background: transparent;
 }
 .chart-days button[aria-pressed='true'] {
-  background: #dedede19;
+  background: var(--chart-fill);
 }
 .chart-days button[aria-pressed='true']::before {
   content: '';
@@ -1000,7 +1000,7 @@ input::placeholder {
   display: inline-block;
   width: 12px;
   height: 12px;
-  background: #1d1d1d;
+  background: var(--chart-floor);
   border: 1px solid var(--control);
   border-radius: 2px;
 }
@@ -1102,10 +1102,10 @@ input::placeholder {
 }
 
 .valley-stage {
-  background: #262626;
+  background: var(--surface);
 }
 .valley-stage .garden-still {
-  background: #262626;
+  background: var(--surface);
 }
 .forest-still-art {
   width: 100%;
@@ -1512,4 +1512,418 @@ select {
 .journey-stage-heading .journey-unlock-count {
   margin-top: 5px;
   font-family: var(--sans);
+}
+
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', monospace;
+  --chart-floor: #1d1d1d;
+  --chart-fill: #dedede19;
+  --world-overlay: #1c1c1cf2;
+  --interface-shadow: #0005;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-appearance='dark']) {
+    color-scheme: light;
+    --paper: #f9f9f8;
+    --surface: #fff;
+    --raised: #edeeed;
+    --ink: #222;
+    --muted: #525252;
+    --accent: #303030;
+    --accent-ink: #fff;
+    --accent-soft: #e3e3e3;
+    --divider: #cdcdcb;
+    --control: #757575;
+    --chart-floor: #f4f4f4;
+    --chart-fill: #30303021;
+    --world-overlay: #fafaf9f4;
+    --interface-shadow: #0002;
+  }
+}
+
+:root[data-appearance='light'] {
+  color-scheme: light;
+  --paper: #f9f9f8;
+  --surface: #fff;
+  --raised: #edeeed;
+  --ink: #222;
+  --muted: #525252;
+  --accent: #303030;
+  --accent-ink: #fff;
+  --accent-soft: #e3e3e3;
+  --divider: #cdcdcb;
+  --control: #757575;
+  --chart-floor: #f4f4f4;
+  --chart-fill: #30303021;
+  --world-overlay: #fafaf9f4;
+  --interface-shadow: #0002;
+}
+
+.primary-nav .nav-search {
+  margin-left: auto;
+}
+.primary-nav .journey-open {
+  margin-left: 0;
+}
+.appearance-menu {
+  position: relative;
+}
+.appearance-menu summary {
+  display: inline-grid;
+  place-items: center;
+  list-style: none;
+  font-size: 21px;
+  cursor: pointer;
+}
+.appearance-menu summary::-webkit-details-marker {
+  display: none;
+}
+.appearance-options {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 9;
+  top: calc(100% + 6px);
+  display: grid;
+  min-width: 118px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  padding: 4px;
+}
+.appearance-options button {
+  text-transform: capitalize;
+  justify-content: start;
+  padding-inline: 14px;
+}
+.appearance-options [aria-pressed='true'] {
+  background: var(--raised);
+}
+.feedback a {
+  align-content: center;
+}
+
+.app-shell[data-page='garden'] {
+  --edge-start: max(16px, calc(var(--safe-left) + 8px));
+  --edge-end: max(16px, calc(var(--safe-right) + 8px));
+  --topbar: calc(57px + var(--safe-top));
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  height: 100dvh;
+  overflow: hidden;
+  background: #a9cbd9;
+}
+.app-shell[data-page='garden'] .top-navigation {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  background: var(--world-overlay);
+  padding: var(--safe-top) var(--edge-end) 0 var(--edge-start);
+}
+.app-shell[data-page='garden'] .primary-nav {
+  margin: 0;
+  width: 100%;
+  padding-block: 6px;
+}
+.app-shell[data-page='garden'] .workspace-garden {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+.workspace-garden .garden,
+.workspace-garden .garden-body,
+.workspace-garden .bed-stage,
+.workspace-garden .garden-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  aspect-ratio: auto;
+}
+.workspace-garden .garden-canvas canvas {
+  touch-action: none;
+}
+.workspace-garden .garden-toolbar {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--topbar) + 10px);
+  left: var(--edge-start);
+  right: var(--edge-end);
+  padding: 0;
+  gap: 6px;
+  justify-content: flex-start;
+  pointer-events: none;
+  align-items: flex-start;
+}
+.workspace-garden .garden-toolbar > * {
+  pointer-events: auto;
+}
+.workspace-garden .forest-places {
+  padding: 4px;
+  gap: 4px;
+  border-radius: 7px;
+  background: var(--world-overlay);
+  border: 1px solid var(--divider);
+}
+.workspace-garden .forest-places select {
+  text-overflow: ellipsis;
+  max-width: 185px;
+}
+.workspace-garden .forest-guide summary,
+.workspace-garden .forest-places .text-button {
+  padding-inline: 8px;
+}
+.workspace-garden .forest-guide-notes {
+  z-index: 4;
+  top: calc(100% + 3px);
+  max-height: min(62dvh, 590px);
+}
+.workspace-garden .garden-toolbar .camera-controls,
+.workspace-garden .sound-toggle,
+.workspace-garden .bed-return {
+  background: var(--world-overlay);
+  border: 1px solid var(--divider);
+  border-radius: 7px;
+}
+.workspace-garden .garden-toolbar .camera-controls {
+  padding: 4px;
+  gap: 2px;
+}
+.workspace-garden .camera-controls .motion-control {
+  font-size: 12px;
+}
+.workspace-garden .garden-toolbar .sound-toggle {
+  min-height: 54px;
+  font-size: 13px;
+}
+.world-scale,
+.workspace-garden .garden-fallback,
+.sound-error {
+  position: absolute;
+  z-index: 1;
+  right: var(--edge-end);
+  bottom: calc(var(--safe-bottom) + 12px);
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 6px 11px;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--world-overlay);
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+  pointer-events: none;
+}
+.workspace-garden .garden-fallback {
+  bottom: auto;
+  top: calc(var(--topbar) + 110px);
+}
+.sound-error {
+  position: static;
+}
+.world-details {
+  position: absolute;
+  z-index: 2;
+  inset: auto auto calc(var(--safe-bottom) + 10px) var(--edge-start);
+  width: max-content;
+  max-width: calc(100% - var(--edge-start) - var(--edge-end) - 80px);
+  border: 1px solid var(--divider);
+  border-radius: 7px;
+  background: var(--world-overlay);
+}
+.world-details[open] {
+  width: min(576px, calc(100% - var(--edge-start) - var(--edge-end) - 76px));
+}
+.world-details > summary {
+  min-height: 44px;
+  align-content: center;
+  padding-inline: 12px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.world-detail-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 11px 8px;
+  max-height: min(39dvh, 350px);
+}
+.world-detail-content .garden-tools {
+  padding: 6px 0;
+}
+.world-detail-content .garden-meta {
+  padding-top: 4px;
+}
+.world-detail-content .forest-explore {
+  row-gap: 5px;
+}
+.world-detail-content .garden-watering {
+  gap: 8px;
+}
+.world-detail-content .garden-watering p {
+  font-size: 12px;
+}
+.world-arrival {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+.workspace-garden .garden-still {
+  background: #819b8a;
+}
+.journey-preview .garden-still {
+  background: #91aba5;
+}
+.journey-discovery-preview {
+  border-block: 1px solid var(--divider);
+  padding-block: 8px;
+  margin-bottom: 10px;
+}
+.journey-discovery-preview p,
+.journey-discoveries small {
+  color: var(--muted);
+}
+
+@media (max-width: 680px) {
+  .primary-nav {
+    width: auto;
+    margin-inline: max(7px, var(--safe-left));
+    gap: 2px;
+  }
+  .primary-nav a {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .primary-nav .icon-button {
+    flex: 0 0 44px;
+  }
+  .app-shell[data-page='garden'] {
+    --edge-start: max(8px, var(--safe-left));
+    --edge-end: max(8px, var(--safe-right));
+  }
+  .workspace-garden .garden-toolbar {
+    top: calc(var(--topbar) + 6px);
+  }
+  .workspace-garden .forest-places {
+    width: 100%;
+  }
+  .workspace-garden .forest-places select {
+    max-width: min(100%, 145px);
+  }
+  .workspace-garden .garden-toolbar .camera-controls {
+    margin-left: 0;
+  }
+  .workspace-garden .garden-toolbar .sound-toggle {
+    min-height: 48px;
+    padding-inline: 7px;
+  }
+  .workspace-garden .camera-controls .icon-button,
+  .workspace-garden .camera-controls .motion-control {
+    min-height: 44px;
+  }
+  .workspace-garden .camera-controls .motion-control {
+    padding-inline: 5px;
+  }
+  .workspace-garden .garden-toolbar .camera-controls {
+    gap: 0;
+    padding: 2px;
+  }
+  .world-details[open] {
+    width: calc(100% - var(--edge-start) - var(--edge-end));
+    max-width: none;
+  }
+  .world-details[open] + .world-scale {
+    display: none;
+  }
+  .app-shell[data-page='garden']:has(.world-details[open]) .world-scale {
+    bottom: calc(var(--safe-bottom) + 10px);
+    z-index: 3;
+    background: none;
+    border: 0;
+  }
+  .world-detail-content {
+    max-height: 31dvh;
+  }
+  .journey-header {
+    padding-top: max(11px, var(--safe-top));
+  }
+  .journey-content {
+    padding-bottom: max(25px, var(--safe-bottom));
+  }
+}
+
+@media (max-height: 470px) and (orientation: landscape) {
+  .world-detail-content {
+    max-height: 29dvh;
+  }
+  .workspace-garden .forest-guide-notes {
+    max-height: 49dvh;
+  }
+}
+
+.world-camera-mist {
+  position: absolute;
+  inset: 0;
+  background: #ccd9dc;
+  opacity: 0;
+  pointer-events: none;
+}
+.workspace-garden .garden-toolbar .motion-control {
+  padding-inline: 0;
+  min-width: 44px;
+  font: 19px var(--sans);
+}
+@media (max-width: 680px) {
+  .primary-nav {
+    gap: 0;
+  }
+  .primary-nav a {
+    padding-inline: 6px;
+  }
+  .workspace-garden .forest-places {
+    gap: 2px;
+  }
+  .workspace-garden .forest-places select {
+    max-width: 105px;
+    font-size: 12px;
+  }
+  .workspace-garden .forest-places .button,
+  .workspace-garden .forest-places .text-button,
+  .workspace-garden .forest-places summary {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .workspace-garden .garden-toolbar {
+    gap: 5px;
+  }
+  .workspace-garden .camera-controls .icon-button {
+    width: 44px;
+  }
+  .workspace-garden .camera-controls .icon-button[aria-label='Reset view'] {
+    width: 49px;
+    padding: 0;
+    font-size: 13px;
+  }
+  .workspace-garden .world-detail-content {
+    max-height: 26dvh;
+  }
+}
+
+@media (max-width: 360px) {
+  .primary-nav a {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .app-shell[data-page='garden'] .top-navigation {
+    padding-inline: max(4px, var(--safe-left)) max(4px, var(--safe-right));
+  }
 }

@@ -1,4 +1,5 @@
 import { GROWTH_PER_BED } from './garden'
+import { siteById, type SiteId } from './world-progress'
 
 export const TREES_PER_GROVE = 24
 
@@ -77,9 +78,14 @@ export function groveRegion(grove: number, count = Infinity): Region {
   )
 }
 
-export type Destination = RegionId | 'overview' | 'bed' | 'clearing'
+export type Destination =
+  RegionId | 'overview' | 'bed' | 'clearing' | `site:${SiteId}`
 
 export function destination(value: string | null): Destination | null {
+  if (value?.startsWith('site:')) {
+    const site = siteById(value.slice(5))
+    return site ? `site:${site.id}` : null
+  }
   if (value === 'overview' || value === 'bed' || value === 'clearing')
     return value
   return regions.find((region) => region.id === value)?.id ?? null

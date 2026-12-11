@@ -1,4 +1,5 @@
 import { GROWTH_PER_BED } from './garden'
+import { worldDiscoveries } from './world-progress'
 import { regions, type Destination } from './regions'
 
 type Stage = {
@@ -35,7 +36,7 @@ export const journeyStages: Stage[] = [
     at: GROWTH_PER_BED,
     name: trail.name,
     terrain: trail.detail,
-    life: 'Six mature plants and a swallow over the clearing.',
+    life: 'Six mature plants and a swallow over the clearing. A cottage and its dog arrive next.',
     explore: 'Pull back to the valley or return to the bed at Trailhead.',
     visit: trail.id,
   },
@@ -119,7 +120,7 @@ export const journeyStages: Stage[] = [
   },
 ]
 
-export const discoveries = [
+const earlierDiscoveries = [
   { at: 24, name: 'Butterflies at the trailhead flowers' },
   { at: 30, name: 'A rabbit along the footpath' },
   { at: 36, name: 'A heron at the shallows' },
@@ -131,6 +132,10 @@ export const discoveries = [
   { at: 3500, name: 'A yew in the old-growth valley' },
   { at: 7500, name: 'A second footpath through the ancient forest' },
 ] as const
+
+export const discoveries = [...earlierDiscoveries, ...worldDiscoveries].sort(
+  (a, b) => a.at - b.at,
+)
 
 export function currentStage(count: number) {
   return Math.max(

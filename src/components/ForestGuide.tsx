@@ -10,14 +10,17 @@ import {
   type Resident,
 } from '../forest'
 import { GROWTH_PER_BED } from '../garden'
+import { worldDiscoveries, type SiteId } from '../world-progress'
 
 export function ForestGuide({
   count,
   grove,
   onVisit,
+  onSite,
 }: {
   count: number
   grove: number
+  onSite: (id: SiteId) => void
   onVisit: (grove: number, name: Resident, point: Point) => void
 }) {
   const guide = useRef<HTMLDetailsElement>(null)
@@ -31,6 +34,9 @@ export function ForestGuide({
         trees.set(tree.species, { grove: index, point: tree })
     }
   }
+  const places = worldDiscoveries.filter(
+    (site) => site.at <= count && !('animal' in site),
+  )
   const wildlife = forestHabitats(count)
     .sort((a, b) => Number(b.grove === grove) - Number(a.grove === grove))
     .map(
@@ -52,6 +58,32 @@ export function ForestGuide({
     >
       <summary>Field guide</summary>
       <div className="forest-guide-notes">
+        {places.length > 0 && (
+          <div>
+            <h2>Countryside</h2>
+            <ul>
+              {places.map((site) => (
+                <li key={site.id}>
+                  <div>
+                    <strong>{site.name}</strong>
+                    <p>{site.description}</p>
+                  </div>
+                  <button
+                    className="text-button"
+                    type="button"
+                    aria-label={`Visit ${site.name}`}
+                    onClick={() => {
+                      if (guide.current) guide.current.open = false
+                      onSite(site.id)
+                    }}
+                  >
+                    View <span aria-hidden="true">↗</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {[
           { heading: 'Trees', entries: [...trees] },
           { heading: 'Wildlife', entries: wildlife },
