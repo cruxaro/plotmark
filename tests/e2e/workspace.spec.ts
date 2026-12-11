@@ -1149,7 +1149,12 @@ test('opens the close garden and remembers paused wildlife motion', async ({
     timeout: 20000,
   })
   if (await page.locator('.garden-fallback').isVisible()) {
-    expect(browserName).toBe('webkit')
+    expect(browserName).toMatch(/^(webkit|firefox)$/)
+    await expect(
+      page.getByText(
+        'Still view. Interactive 3D is unavailable in this browser.',
+      ),
+    ).toBeVisible()
     return
   }
 

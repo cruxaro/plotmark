@@ -24,4 +24,10 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit firefox
+      - name: Start a virtual audio output for Firefox
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=plotmark_ci
+          pactl set-default-sink plotmark_ci
       - run: npm run test:e2e
