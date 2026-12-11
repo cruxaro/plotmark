@@ -52,7 +52,9 @@ async function confirmDelete(page: Page, title: string) {
 
 test('add, edit, complete, undo, reopen, and delete with persistence', async ({
   page,
+  baseURL,
 }) => {
+  const appOrigin = new URL(baseURL!).origin
   const consoleErrors: string[] = []
   const externalRequests: string[] = []
   page.on('pageerror', (error) => consoleErrors.push(error.message))
@@ -60,7 +62,7 @@ test('add, edit, complete, undo, reopen, and delete with persistence', async ({
     if (message.type() === 'error') consoleErrors.push(message.text())
   })
   page.on('request', (request) => {
-    if (new URL(request.url()).origin !== 'http://localhost:4173')
+    if (new URL(request.url()).origin !== appOrigin)
       externalRequests.push(request.url())
   })
   await openWorkspace(page)

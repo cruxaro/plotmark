@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const baseURL = 'http://localhost:4173'
+const port = Number(process.env.PLOTMARK_TEST_PORT ?? 4173)
+const baseURL = `http://localhost:${port}`
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -36,8 +37,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command:
-      'npm run build && npm run preview -- --host localhost --strictPort',
+    command: `npm run build && npm run preview -- --host localhost --strictPort --port ${port}`,
     url: baseURL,
     reuseExistingServer: false,
   },

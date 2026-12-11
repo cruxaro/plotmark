@@ -163,7 +163,8 @@ export function App() {
     setSearchOpen(false)
     setView(task.completion ? 'Completed' : 'Open')
     setTaskFocus({ id: task.id })
-    if (page !== 'tasks') window.location.hash = '#/tasks'
+    if (window.location.hash && window.location.hash !== '#/tasks')
+      window.location.hash = '#/tasks'
   }
 
   function changePin(task: Task) {
