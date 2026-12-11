@@ -1118,7 +1118,10 @@ test('keeps a large saved forest navigable at 320 px and respects reduced motion
   await expect(canvas).toHaveCount(0)
 })
 
-type TrackedWindow = typeof window & { gardenFrames: () => number }
+type TrackedWindow = typeof window & {
+  gardenFrames: () => number
+  setGardenHidden: (hidden: boolean) => void
+}
 
 test('opens the close garden and remembers paused wildlife motion', async ({
   page,
@@ -1127,18 +1130,27 @@ test('opens the close garden and remembers paused wildlife motion', async ({
   test.setTimeout(60000)
   await page.addInitScript(() => {
     let frames = 0
-    Object.assign(window, { gardenFrames: () => frames })
+    let hidden = false
+    Object.defineProperty(document, 'hidden', { get: () => hidden })
+    Object.assign(window, {
+      gardenFrames: () => frames,
+      setGardenHidden(value: boolean) {
+        hidden = value
+        document.dispatchEvent(new Event('visibilitychange'))
+      },
+    })
     const clear = WebGL2RenderingContext.prototype.clear
     WebGL2RenderingContext.prototype.clear = function (mask) {
       if (
         this.canvas instanceof HTMLCanvasElement &&
-        this.canvas.closest('.garden-canvas')
+        this.canvas.closest('.workspace-garden .garden-canvas')
       )
         frames++
       clear.call(this, mask)
     }
   })
   await legacyContributions(page, 42)
+  await page.clock.install()
   await page.goto('/#/garden')
   const canvas = page.locator('.garden-canvas canvas')
   await expect(
@@ -1149,7 +1161,12 @@ test('opens the close garden and remembers paused wildlife motion', async ({
     timeout: 20000,
   })
   if (await page.locator('.garden-fallback').isVisible()) {
-    expect(browserName).toBe('webkit')
+    expect(browserName).toMatch(/^(webkit|firefox)$/)
+    await expect(
+      page.getByText(
+        'Still view. Interactive 3D is unavailable in this browser.',
+      ),
+    ).toBeVisible()
     return
   }
 
@@ -1171,26 +1188,44 @@ test('opens the close garden and remembers paused wildlife motion', async ({
     element.scrollIntoView({ block: 'center' }),
   )
   await expect(canvas).toBeInViewport({ ratio: 0.5 })
-  const staysStill = await page.evaluate(async () => {
-    const frames = (window as TrackedWindow).gardenFrames
-    // Let the viewport resize settle, then check for scheduled draws.
-    await new Promise((resolve) => setTimeout(resolve, 180))
-    const before = frames()
-    await new Promise((resolve) => setTimeout(resolve, 220))
-    return frames() === before
-  })
-  expect(staysStill).toBe(true)
-
-  const before = await page.evaluate(() =>
-    (window as TrackedWindow).gardenFrames(),
-  )
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
+  const frames = () =>
+    page.evaluate(() => (window as TrackedWindow).gardenFrames())
+  const paints = async () => {
+    // Drain invalidations from mounting, resizing, and changing controls first.
+    await page.clock.runFor(96)
+    const before = await frames()
+    await page.clock.runFor(256)
+    return (await frames()) - before
+  }
+  expect(await paints()).toBe(0)
   await pause.press('Enter')
   await expect(pause).toHaveAttribute('aria-pressed', 'false')
-  await expect
-    .poll(() => page.evaluate(() => (window as TrackedWindow).gardenFrames()), {
-      timeout: 10000,
-    })
-    .toBeGreaterThan(before + 2)
+  expect(await paints()).toBeGreaterThan(2)
+
+  const hide = (hidden: boolean) =>
+    page.evaluate(
+      (value) => (window as TrackedWindow).setGardenHidden(value),
+      hidden,
+    )
+  await hide(true)
+  expect(await paints()).toBe(0)
+  await hide(false)
+  expect(await paints()).toBeGreaterThan(2)
+
+  await page
+    .getByRole('button', { name: 'Journey', exact: true })
+    .press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Journey' })).toBeVisible()
+  expect(await paints()).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Journey' })).toHaveCount(0)
+  expect(await paints()).toBeGreaterThan(2)
+
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(pause).toHaveCount(0)
+  expect(await paints()).toBe(0)
+  await section(page, 'Tasks').press('Enter')
+  await expect(canvas).toHaveCount(0)
+  expect(await paints()).toBe(0)
 })

@@ -80,6 +80,8 @@ export function mountGardenScene(
   let renderRate = 1
   let frameCost = 8
   let measured = 0
+  let viewportWidth = 1
+  let viewportHeight = 1
   host.append(canvas)
 
   const scene = new Scene()
@@ -155,17 +157,7 @@ export function mountGardenScene(
   const planter = new Group()
   planter.add(bed, plants, water)
   scene.add(forest.root, overview.root, planter)
-  const world = onScale
-    ? makeWorldCamera(
-        canvas,
-        draw,
-        (scale) => {
-          onScale(scale)
-          updateAnimation()
-        },
-        actions,
-      )
-    : null
+  const world = onScale ? makeWorldCamera(canvas, draw, onScale, actions) : null
   if (world) scene.add(world.horizon, world.spaceScene)
   let overviewCount = -1
   const regionalSky = new Color()
@@ -412,6 +404,7 @@ export function mountGardenScene(
   })
 
   let paintFrame: number | null = null
+  let dirty = true
 
   function selectLayer(layer: 'local' | 'regions' | 'orbit') {
     if (!world) return camera
@@ -446,12 +439,12 @@ export function mountGardenScene(
     far: 'regions' | 'orbit',
     weight: number,
   ) {
-    const ratio = Math.min(renderRate, 1.35)
-    const width = Math.max(1, Math.round(host.clientWidth * ratio))
-    const height = Math.max(1, Math.round(host.clientHeight * ratio))
+    const ratio = Math.min(renderRate, 1.15)
+    const width = Math.max(1, Math.round(viewportWidth * ratio))
+    const height = Math.max(1, Math.round(viewportHeight * ratio))
     blendTargets ??= [
-      new WebGLRenderTarget(width, height, { samples: 2 }),
-      new WebGLRenderTarget(width, height, { samples: 2 }),
+      new WebGLRenderTarget(width, height),
+      new WebGLRenderTarget(width, height),
     ]
     for (const [index, layer] of [near, far].entries()) {
       const pass = blendTargets[index]
@@ -467,8 +460,6 @@ export function mountGardenScene(
   }
 
   function render() {
-    if (paintFrame !== null) cancelAnimationFrame(paintFrame)
-    paintFrame = null
     const started = performance.now()
     if (!world) renderer.render(scene, camera)
     else {
@@ -483,7 +474,7 @@ export function mountGardenScene(
           ),
         )
     }
-    if (world && inView && ambient) {
+    if (world && (ambient || world.moving())) {
       frameCost = frameCost * 0.91 + (performance.now() - started) * 0.09
       if (++measured === 30) {
         measured = 0
@@ -505,16 +496,16 @@ export function mountGardenScene(
   }
 
   function draw() {
-    if (paintFrame === null) paintFrame = requestAnimationFrame(render)
+    dirty = true
+    schedule()
   }
 
-  let revealFrame: number | null = null
+  let revealBed: ((now: number) => void) | null = null
   let revealedPlants: typeof plants.children = []
 
   function clearReveal() {
-    if (revealFrame === null) return false
-    cancelAnimationFrame(revealFrame)
-    revealFrame = null
+    if (!revealBed) return false
+    revealBed = null
     for (const plant of revealedPlants) plant.scale.setScalar(1)
     revealedPlants = []
     water.clear()
@@ -542,11 +533,10 @@ export function mountGardenScene(
       })),
     )
     const start = performance.now()
-    function animate(now: number) {
+    revealBed = (now) => {
       const progress = Math.min((now - start) / 620, 1)
       if (progress === 1) {
         clearReveal()
-        draw()
         return
       }
       const size = 1 - 0.25 * (1 - progress) ** 2
@@ -554,10 +544,8 @@ export function mountGardenScene(
       for (const { mesh, height } of drops)
         mesh.position.y = height - progress * (height - 0.05)
       waterMaterial.opacity = Math.sin(progress * Math.PI) * 0.86
-      draw()
-      revealFrame = requestAnimationFrame(animate)
     }
-    revealFrame = requestAnimationFrame(animate)
+    schedule()
   }
 
   let view: ForestView | null = null
@@ -565,9 +553,11 @@ export function mountGardenScene(
   let shownGrowth = -1
   let ambient = false
   let inView = true
+  let suspended = false
+  let detailedGrove = -1
+  let detailedCount = -1
   let clock = 0
   let lastFrame: number | null = null
-  let animation: number | null = null
   let forestReveal: number | null = null
   let revealPoints: Point[] = []
   const bedTarget = new Vector3(clearing.x, 0.91, clearing.z)
@@ -575,9 +565,13 @@ export function mountGardenScene(
   const cameraOffset = new Vector3(12.5, 25, 33)
   const target = new Vector3()
   const overviewOffset = new Vector3(49, 295, 166)
-  function resize() {
+  function resize(refreshProjection = false) {
     const { clientWidth: width, clientHeight: height } = host
     if (!width || !height) return
+    const changed = width !== viewportWidth || height !== viewportHeight
+    if (!changed && !refreshProjection) return
+    viewportWidth = width
+    viewportHeight = height
     const aspect = width / height
     const vertical = view?.overview
       ? Math.max(
@@ -592,16 +586,22 @@ export function mountGardenScene(
     camera.top = vertical
     camera.bottom = -vertical
     camera.updateProjectionMatrix()
-    nativeRate = Math.min(
-      window.devicePixelRatio || 1,
-      2,
-      Math.sqrt(3650000 / (width * height)),
-    )
-    renderRate = nativeRate
-    renderer.setPixelRatio(renderRate)
-    renderer.setSize(width, height, false)
-    world?.pixels(renderRate)
-    world?.resize(aspect)
+    if (changed) {
+      const priorRate = nativeRate
+      nativeRate = Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        Math.sqrt(3650000 / (width * height)),
+      )
+      renderRate = Math.min(
+        nativeRate,
+        Math.max(0.85, (renderRate / priorRate) * nativeRate),
+      )
+      renderer.setPixelRatio(renderRate)
+      renderer.setSize(width, height, false)
+      world?.pixels(renderRate)
+      world?.resize(aspect)
+    }
     draw()
   }
 
@@ -655,44 +655,65 @@ export function mountGardenScene(
     return true
   }
 
-  function animate(now: number) {
-    animation = null
-    if (!view || !inView || document.hidden) {
+  function prepareLocal() {
+    if (!view || (view.grove === detailedGrove && view.count === detailedCount))
+      return
+    detailedGrove = view.grove
+    detailedCount = view.count
+    forest.place(detailedGrove, detailedCount)
+    forest.animate(clock)
+  }
+
+  function tick(now: number) {
+    paintFrame = null
+    if (!canPaint()) return
+    const cameraMoved = world?.moving()
+    world?.advance(now)
+    if (view && world?.needsLocal()) prepareLocal()
+    const shouldAnimate = Boolean(view && (world || !view.overview) && ambient)
+    const elapsed = lastFrame === null ? 34 : now - lastFrame
+    const animate = shouldAnimate && elapsed >= 32
+    if (animate) {
+      lastFrame = now
+      clock += Math.min(65, elapsed) / 1000
+      if (!world || world.layers().regions < 1) forest.animate(clock)
+      world?.animate(clock)
+    }
+    const revealing = revealBed !== null || forestReveal !== null
+    revealBed?.(now)
+    if (forestReveal !== null) {
+      const t = Math.min(1, (now - forestReveal) / 660)
+      if (t === 1) stopForestReveal()
+      else forest.highlight(revealPoints, t)
+    }
+    if (dirty || cameraMoved || animate || revealing) {
+      dirty = false
+      render()
+    }
+    schedule()
+  }
+
+  function canPaint() {
+    return inView && !document.hidden && !suspended
+  }
+
+  function schedule() {
+    if (!canPaint()) {
+      if (paintFrame !== null) cancelAnimationFrame(paintFrame)
+      paintFrame = null
       lastFrame = null
       return
     }
-    const elapsed = lastFrame === null ? 40 : now - lastFrame
-    if (elapsed >= 38) {
-      lastFrame = now
-      if (ambient) {
-        clock += Math.min(65, elapsed) / 1000
-        if (!world || world.layers().regions < 1) forest.animate(clock)
-        world?.animate(clock)
-      }
-      if (forestReveal !== null) {
-        const t = Math.min(1, (now - forestReveal) / 660)
-        if (t === 1) stopForestReveal()
-        else forest.highlight(revealPoints, t)
-      }
-      render()
-    }
-    updateAnimation()
-  }
-
-  function updateAnimation() {
-    const running =
-      view &&
-      (world || !view.overview) &&
-      inView &&
-      !document.hidden &&
-      (ambient || forestReveal !== null)
-    if (running && animation === null)
-      animation = requestAnimationFrame(animate)
-    if (!running && animation !== null) {
-      cancelAnimationFrame(animation)
-      animation = null
-      lastFrame = null
-    }
+    const animate = view && (world || !view.overview) && ambient
+    if (
+      paintFrame === null &&
+      (dirty ||
+        world?.moving() ||
+        animate ||
+        revealBed ||
+        forestReveal !== null)
+    )
+      paintFrame = requestAnimationFrame(tick)
   }
 
   function setBed(index: number, growth: number) {
@@ -723,12 +744,12 @@ export function mountGardenScene(
   observer.observe(host)
   const visibility = new IntersectionObserver(([entry]) => {
     inView = entry.isIntersecting
-    updateAnimation()
+    schedule()
   })
   visibility.observe(host)
   controls.addEventListener('change', draw)
   canvas.addEventListener('webglcontextlost', onContextLost)
-  document.addEventListener('visibilitychange', updateAnimation)
+  document.addEventListener('visibilitychange', schedule)
 
   return {
     setView(index: number, growth: number, next: ForestView | null) {
@@ -748,39 +769,37 @@ export function mountGardenScene(
       overview.root.visible = Boolean(next?.overview)
       forest.root.visible = Boolean(next && !next.overview)
       planter.visible = !next || (next.grove === 0 && !next.overview)
+      const previous = view
+      view = next
       if (!world && next?.overview) {
-        if (!view?.overview || changedGrowth) overview.place(next.count)
+        if (!previous?.overview || changedGrowth) overview.place(next.count)
       } else if (next) {
-        if (view?.overview || view?.grove !== next.grove || changedGrowth) {
-          forest.place(next.grove, next.count)
-          forest.animate(clock)
-        }
+        if (!world) prepareLocal()
         planter.position.set(clearing.x, 0.84, clearing.z)
         setBed(0, GROWTH_PER_BED)
       } else {
         planter.position.set(0, 0, 0)
         setBed(index, growth)
       }
-      view = next
       controls.maxZoom = next?.overview ? 3.3 : next ? 11.5 : 1.6
       world?.setView(next, changedPlace || shownBed === -1)
       scene.background = new Color(next ? 0xb8cdd0 : 0xc1d2ca)
       if (!world && (changedPlace || (next?.overview && changedGrowth))) {
         resetCamera()
-        resize()
+        resize(true)
       }
       draw()
-      updateAnimation()
     },
-    setMotion(enabled: boolean, reduce: boolean) {
+    setMotion(enabled: boolean, reduce: boolean, suspend: boolean) {
       ambient = enabled && !reduce
+      suspended = suspend
+      if (!ambient) lastFrame = null
       world?.reduceMotion(reduce)
-      if (reduce) {
+      if (reduce || suspend) {
         clearReveal()
         stopForestReveal()
       }
       draw()
-      updateAnimation()
     },
     revealGrowth,
     revealForest(range: WateringRange) {
@@ -798,18 +817,17 @@ export function mountGardenScene(
       if (!points.length) return
       revealPoints = points
       forestReveal = performance.now()
-      updateAnimation()
+      schedule()
     },
     revealArrivals(points: Point[]) {
       if (!view || view.overview) return
       revealPoints = points
       forestReveal = performance.now()
-      updateAnimation()
+      schedule()
     },
     stopReveal() {
       const hadForestReveal = stopForestReveal()
       if (clearReveal() || hadForestReveal) draw()
-      updateAnimation()
     },
     moveCamera(action: CameraAction) {
       if (world) {
@@ -839,11 +857,10 @@ export function mountGardenScene(
     dispose() {
       clearReveal()
       stopForestReveal()
-      if (animation !== null) cancelAnimationFrame(animation)
       if (paintFrame !== null) cancelAnimationFrame(paintFrame)
       observer.disconnect()
       visibility.disconnect()
-      document.removeEventListener('visibilitychange', updateAnimation)
+      document.removeEventListener('visibilitychange', schedule)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       controls.removeEventListener('change', draw)
       world?.dispose()

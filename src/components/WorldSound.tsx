@@ -57,11 +57,13 @@ function makeAmbience() {
   }, 4700)
   return {
     mix(habitat: Habitat, scale: WorldScale) {
-      const near = scale === 'Garden' || scale === 'Valley'
+      const near =
+        scale === 'Garden' || scale === 'Forest' || scale === 'Valley'
       const now = context.currentTime
       birds = near && habitat !== 'coast'
       const volume = {
         Garden: 0.55,
+        Forest: 0.5,
         Valley: 0.44,
         Regions: 0.18,
         Orbit: 0.024,

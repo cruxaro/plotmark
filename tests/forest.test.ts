@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { overviewTrees } from '../src/landscape'
 import {
   clearing,
   forestArrival,
@@ -88,4 +89,20 @@ describe('living forest', () => {
       }
     }
   })
+})
+it('bounds regional canopy and retains stationary trees when detail drops', () => {
+  const key = ({ grove, slot }: { grove: number; slot: number }) =>
+    `${grove}:${slot}`
+  const before = new Map(overviewTrees(10_018).map((tree) => [key(tree), tree]))
+  const after = overviewTrees(10_019)
+  expect(before.size).toBe(1250)
+  expect(after.length).toBeLessThanOrEqual(1250)
+  for (const tree of after.slice(0, -1)) {
+    expect(before.get(key(tree))).toMatchObject({
+      x: tree.x,
+      z: tree.z,
+      species: tree.species,
+    })
+  }
+  expect(overviewTrees(100_000).length).toBeLessThanOrEqual(1250)
 })

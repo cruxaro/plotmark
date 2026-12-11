@@ -146,6 +146,7 @@ describe('connected territory', () => {
   it('moves from the garden through the valley, regions and orbit before space', () => {
     for (const [zoom, name] of [
       [0, 'Garden'],
+      [zoomLimits.forest, 'Forest'],
       [zoomLimits.valley, 'Valley'],
       [zoomLimits.regions, 'Regions'],
       [zoomLimits.orbit, 'Orbit'],

@@ -137,6 +137,16 @@ export function TaskRow({
             {dateText}
           </time>
         )}
+        {((task.priority && task.priority !== 'normal') || task.repeat) && (
+          <div className="task-details">
+            {task.priority && task.priority !== 'normal' && (
+              <span>
+                {task.priority === 'high' ? 'High priority' : 'Low priority'}
+              </span>
+            )}
+            {task.repeat && <span>Repeats {task.repeat}</span>}
+          </div>
+        )}
       </div>
       <div
         className="task-menu"

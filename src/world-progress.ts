@@ -214,13 +214,15 @@ export function isWorldAnimal(value: string): value is WorldAnimal {
 }
 
 export const zoomLimits = {
+  forest: 0.11,
   valley: 0.27,
   regions: 0.565,
   orbit: 0.865,
   space: 1.13,
   far: 1.46,
 }
-export type WorldScale = 'Garden' | 'Valley' | 'Regions' | 'Orbit' | 'Space'
+export type WorldScale =
+  'Garden' | 'Forest' | 'Valley' | 'Regions' | 'Orbit' | 'Space'
 
 export function isOrbital(scale: WorldScale) {
   return scale === 'Orbit' || scale === 'Space'
@@ -229,5 +231,6 @@ export function worldScale(zoom: number): WorldScale {
   if (zoom >= zoomLimits.space) return 'Space'
   if (zoom >= zoomLimits.orbit) return 'Orbit'
   if (zoom >= zoomLimits.regions) return 'Regions'
-  return zoom >= zoomLimits.valley ? 'Valley' : 'Garden'
+  if (zoom >= zoomLimits.valley) return 'Valley'
+  return zoom >= zoomLimits.forest ? 'Forest' : 'Garden'
 }

@@ -229,6 +229,7 @@ test('reopening subtracts a region and Progress opens the forest and Journey at 
 
 test('opens a full-screen world, reaches the globe with keys and restores the selected landscape', async ({
   page,
+  context,
   isMobile,
   browserName,
 }) => {
@@ -313,6 +314,35 @@ test('opens a full-screen world, reaches the globe with keys and restores the se
   await expect(
     page.getByRole('button', { name: 'Reset view' }),
   ).toBeInViewport()
+  if (browserName === 'chromium' && isMobile) {
+    await page.setViewportSize({ width: 320, height: 760 })
+    await expect(
+      page.getByRole('button', { name: 'Reset view' }),
+    ).toBeInViewport()
+    await page.getByRole('button', { name: 'Reset view' }).click()
+    for (let i = 0; i < 4; i++) await zoom.click()
+    const scale = page.locator('.world-scale')
+    await expect(scale).toHaveText('Regions')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const session = await context.newCDPSession(page)
+    const touch = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      x: number[],
+    ) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: x.map((point, id) => ({ x: point, y: 320, id })),
+      })
+    await touch('touchStart', [45, 275])
+    await touch('touchMove', [86, 234])
+    await expect(scale).toHaveText('Orbit')
+    await touch('touchMove', [45, 275])
+    await expect(scale).toHaveText('Regions')
+    await touch('touchEnd', [])
+    await page.setViewportSize({ width: 320, height: 620 })
+    await expect(scale).toHaveText('Regions')
+    await expect(zoom).toBeInViewport()
+  }
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-appearance', 'light')
   await expect(

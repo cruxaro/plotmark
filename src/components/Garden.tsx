@@ -335,7 +335,7 @@ export function Garden({
           )
         }
       >
-        <option value="overview">Forest overview</option>
+        <option value="overview">Overview</option>
         {regions.map((region) => (
           <option key={region.id} value={region.id}>
             {region.id === 'trailhead' ? 'Trailhead valley' : region.name}
@@ -473,7 +473,7 @@ export function Garden({
                 <BedArt bed={bed} growth={growth} />
               )}
             </GardenScene>
-            <details className="world-details" open>
+            <details className="world-details" open={!readingTerritory}>
               <summary>{record ? 'Recorded garden' : 'Garden details'}</summary>
               <div className="world-detail-content">
                 {localArrival && (

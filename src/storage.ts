@@ -1,20 +1,31 @@
 import Dexie, { liveQuery, type EntityTable, type Transaction } from 'dexie'
 import {
+  parseBackup,
+  validateHistory,
+  validateTask,
+  type WorkspaceBackup,
+} from './backup'
+import {
   isPinned,
+  localDate,
+  nextOccurrence,
   normalizeDraft,
   PIN_LIMIT,
   type Task,
   type TaskDraft,
 } from './tasks'
 
-type Contribution = { taskId: string }
+export type Contribution = { taskId: string }
 export type HistoryRecord = {
   id: number
   at: number
   count: number
   starting?: true
 }
-type Presentation = { id: 'watered' | `arrival:${string}`; count: number }
+export type Presentation = {
+  id: 'watered' | `arrival:${string}`
+  count: number
+}
 
 async function startGardenHistory(transaction: Transaction) {
   const count = await transaction.table('growth').count()
@@ -46,6 +57,9 @@ export class PlotmarkDatabase extends Dexie {
         this.tasks.toArray(),
         this.growth.count(),
       ])
+      if (tasks.some((task) => !validateTask(task))) {
+        throw new Error('Invalid stored task record.')
+      }
       return { tasks, count }
     })
   }
@@ -72,6 +86,13 @@ export class PlotmarkDatabase extends Dexie {
               this.history.where('id').above(record.id).first(),
             ])
           : [await this.history.orderBy('id').last(), undefined]
+        if (
+          [record, previous, next].some(
+            (entry) => entry !== undefined && !validateHistory(entry),
+          )
+        ) {
+          throw new Error('Invalid stored garden history.')
+        }
         return {
           revision,
           count,
@@ -110,7 +131,10 @@ export class PlotmarkDatabase extends Dexie {
           this.history.where('at').below(start).last(),
           this.history.where('at').between(start, end, true, false).toArray(),
         ])
-        return before ? [before, ...records] : records
+        const selected = before ? [before, ...records] : records
+        if (!selected.every(validateHistory))
+          throw new Error('Invalid stored garden history.')
+        return selected
       }),
     )
   }
@@ -156,7 +180,27 @@ export class PlotmarkDatabase extends Dexie {
   }
 
   async editTask(id: string, draft: TaskDraft) {
-    return (await this.tasks.update(id, normalizeDraft(draft))) > 0
+    const fields = normalizeDraft(draft)
+    return this.transaction('rw', this.tasks, async () => {
+      const task = await this.tasks.get(id)
+      if (!task) return false
+      if (
+        !fields.dueDate &&
+        (fields.repeat ?? task.repeat) &&
+        fields.repeat !== null
+      ) {
+        throw new Error('Repeating tasks need a due date.')
+      }
+      const changedSchedule =
+        task.dueDate !== fields.dueDate ||
+        (fields.repeat !== undefined && task.repeat !== fields.repeat)
+      return (
+        (await this.tasks.update(id, {
+          ...fields,
+          ...(changedSchedule ? { repeatDay: undefined } : {}),
+        })) > 0
+      )
+    })
   }
 
   completeTask(id: string) {
@@ -171,7 +215,26 @@ export class PlotmarkDatabase extends Dexie {
 
         const token = crypto.randomUUID()
         const at = Date.now()
-        await this.tasks.update(id, { completion: { at, token } })
+        const nextDue = nextOccurrence(task, localDate(new Date(at)))
+        if (nextDue) {
+          await this.tasks.add({
+            id: crypto.randomUUID(),
+            title: task.title,
+            dueDate: nextDue,
+            priority: task.priority,
+            repeat: task.repeat,
+            repeatDay:
+              task.repeat === 'monthly'
+                ? (task.repeatDay ?? Number(task.dueDate?.slice(-2)))
+                : undefined,
+            createdAt: at,
+            completion: null,
+          })
+        }
+        await this.tasks.update(id, {
+          completion: { at, token },
+          ...(nextDue ? { repeatScheduled: true } : {}),
+        })
         await this.growth.add({ taskId: id })
         const count = await this.growth.count()
         await this.history.add({ at, count })
@@ -221,6 +284,71 @@ export class PlotmarkDatabase extends Dexie {
       // The ledger retains only the task ID after a completed task is deleted.
       return task
     })
+  }
+
+  restoreTask(task: Task) {
+    return this.transaction('rw', this.tasks, this.growth, async () => {
+      if (
+        (await this.tasks.get(task.id)) ||
+        Boolean(await this.growth.get(task.id)) !== Boolean(task.completion)
+      )
+        return false
+      const slotTaken =
+        isPinned(task) && (await this.pinnedCount()) >= PIN_LIMIT
+      await this.tasks.add(slotTaken ? { ...task, pinnedAt: null } : task)
+      return true
+    })
+  }
+
+  exportWorkspace(): Promise<WorkspaceBackup> {
+    return this.transaction(
+      'r',
+      this.tasks,
+      this.growth,
+      this.history,
+      this.presentation,
+      async () => {
+        const [tasks, growth, history, presentation] = await Promise.all([
+          this.tasks.toArray(),
+          this.growth.toArray(),
+          this.history.toArray(),
+          this.presentation.toArray(),
+        ])
+        return {
+          format: 'plotmark',
+          version: 1,
+          tasks,
+          growth,
+          history,
+          presentation,
+        }
+      },
+    )
+  }
+
+  restoreWorkspace(input: unknown) {
+    const backup = parseBackup(input)
+    return this.transaction(
+      'rw',
+      this.tasks,
+      this.growth,
+      this.history,
+      this.presentation,
+      async () => {
+        await Promise.all([
+          this.tasks.clear(),
+          this.growth.clear(),
+          this.history.clear(),
+          this.presentation.clear(),
+        ])
+        await Promise.all([
+          this.tasks.bulkAdd(backup.tasks),
+          this.growth.bulkAdd(backup.growth),
+          this.history.bulkAdd(backup.history),
+          this.presentation.bulkAdd(backup.presentation),
+        ])
+      },
+    )
   }
 }
 

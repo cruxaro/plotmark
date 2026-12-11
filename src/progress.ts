@@ -34,3 +34,24 @@ export function dailyGrowth(
     return { date, count: latest?.count ?? null, revision: latest?.id ?? null }
   })
 }
+
+export function consistency(days: HistoryDay[], records: HistoryRecord[]) {
+  const active = new Set<string>()
+  let previous: HistoryRecord | undefined
+  for (const record of records) {
+    if (previous && !record.starting && record.count > previous.count) {
+      active.add(localDate(new Date(record.at)))
+    }
+    previous = record
+  }
+  let activeDays = 0
+  let best = 0
+  let streak = 0
+  for (const { date } of days) {
+    if (active.has(date)) {
+      activeDays++
+      best = Math.max(best, ++streak)
+    } else streak = 0
+  }
+  return { activeDays, best }
+}

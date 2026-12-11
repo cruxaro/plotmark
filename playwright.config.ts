@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const port = Number(process.env.PLOTMARK_TEST_PORT ?? 4173)
-const baseURL = `http://localhost:${port}`
+const externalURL = process.env.PLOTMARK_TEST_URL
+const baseURL = externalURL ?? `http://localhost:${port}`
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -20,6 +21,10 @@ export default defineConfig({
       use: { browserName: 'webkit', viewport: { width: 1440, height: 1000 } },
     },
     {
+      name: 'firefox-desktop',
+      use: { browserName: 'firefox', viewport: { width: 1440, height: 1000 } },
+    },
+    {
       name: 'chromium-phone',
       use: {
         ...devices['Pixel 7'],
@@ -36,9 +41,11 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `npm run build && npm run preview -- --host localhost --strictPort --port ${port}`,
-    url: baseURL,
-    reuseExistingServer: false,
-  },
+  webServer: externalURL
+    ? undefined
+    : {
+        command: `npm run build && npm run preview -- --host localhost --strictPort --port ${port}`,
+        url: baseURL,
+        reuseExistingServer: false,
+      },
 })

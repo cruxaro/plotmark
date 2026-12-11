@@ -2,16 +2,19 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 import { Garden, type GardenReading } from './components/Garden'
+import { BackupDialog } from './components/BackupDialog'
 import { Journey } from './components/Journey'
 import { destination, type Destination } from './regions'
 import { Icon } from './components/Icon'
 import { Progress } from './components/Progress'
 import { QuickAdd, TaskDialog, type DialogAction } from './components/TaskForms'
 import { TaskRow } from './components/TaskRow'
+import { TaskCalendar } from './components/TaskCalendar'
 import { TaskSearch } from './components/TaskSearch'
 import { completionMessage } from './garden'
 import { forestArrival } from './forest'
@@ -22,6 +25,7 @@ import {
   formatDate,
   groupTasks,
   isPinned,
+  type Priority,
   type Task,
   type TaskView,
 } from './tasks'
@@ -29,7 +33,9 @@ import {
 const views = {
   Open: ['No open tasks', 'Add a task when you have something to do.'],
   Today: ['Nothing due today', 'Tasks due today or overdue appear here.'],
+  Upcoming: ['No upcoming tasks', 'Tasks with a future due date appear here.'],
   Completed: ['No completed tasks', 'Finished tasks appear here.'],
+  Calendar: ['No tasks due', 'Tasks due on the selected date appear here.'],
 } satisfies Record<TaskView, string[]>
 
 const pages = [
@@ -41,6 +47,7 @@ const pages = [
 type Feedback = {
   message: string
   undo?: { id: string; token: string }
+  deleted?: Task
   discovery?: SiteId
 }
 const appearances = ['system', 'light', 'dark'] as const
@@ -67,6 +74,11 @@ export function App() {
   const state = Number(params.get('state'))
   const selectedDate = params.get('date')
   const [view, setView] = useState<TaskView>('Open')
+  const [priority, setPriority] = useState<Priority | ''>('')
+  const [calendarDate, setCalendarDate] = useState<string | null>(null)
+  const [backupOpen, setBackupOpen] = useState(false)
+  const dataButton = useRef<HTMLButtonElement>(null)
+  const [online, setOnline] = useState(() => navigator.onLine)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [pinNotice, setPinNotice] = useState<{
     message: string
@@ -93,13 +105,38 @@ export function App() {
   const today = useToday()
   const { workspace, retry } = useWorkspace()
   const { pending, error, write } = useWrite()
-  const grouped = workspace.data && groupTasks(workspace.data.tasks, today)
+  const grouped = useMemo(
+    () => workspace.data && groupTasks(workspace.data.tasks, today),
+    [workspace.data, today],
+  )
   const ready = workspace.status === 'ready'
-  const activeTasks = grouped?.[view] ?? []
+  const agendaDate = calendarDate ?? today
+  const calendarTasks =
+    view === 'Calendar' && grouped
+      ? [...grouped.Open, ...grouped.Completed].filter(matchesPriority)
+      : []
+  const activeTasks =
+    view === 'Calendar'
+      ? calendarTasks.filter((task) => task.dueDate === agendaDate)
+      : (grouped?.[view].filter(matchesPriority) ?? [])
   const pinned = activeTasks
     .filter(isPinned)
     .sort((a, b) => a.pinnedAt! - b.pinnedAt!)
   const unpinned = activeTasks.filter((task) => !isPinned(task))
+
+  function matchesPriority(task: Task) {
+    return !priority || (task.priority ?? 'normal') === priority
+  }
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
 
   useLayoutEffect(() => {
     document.documentElement.dataset.appearance = appearance
@@ -126,12 +163,25 @@ export function App() {
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
+      if (event.isComposing || dialog || journeyOpen || backupOpen) return
       if (
-        (!event.metaKey && !event.ctrlKey) ||
-        event.key.toLowerCase() !== 'k' ||
-        dialog ||
-        journeyOpen
-      )
+        (event.metaKey || event.ctrlKey) &&
+        event.altKey &&
+        event.code === 'KeyN' &&
+        !searchOpen
+      ) {
+        event.preventDefault()
+        const target = '#/tasks'
+        setView('Open')
+        if (window.location.hash !== target)
+          window.history.pushState(null, '', target)
+        setLocation(target)
+        requestAnimationFrame(() =>
+          document.getElementById('new-task-title')?.focus(),
+        )
+        return
+      }
+      if ((!event.metaKey && !event.ctrlKey) || event.key.toLowerCase() !== 'k')
         return
       event.preventDefault()
       if (searchOpen) return
@@ -143,7 +193,7 @@ export function App() {
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [dialog, journeyOpen, searchOpen])
+  }, [dialog, journeyOpen, searchOpen, backupOpen])
 
   useLayoutEffect(() => {
     if (previousLocation.current !== location) {
@@ -191,6 +241,7 @@ export function App() {
 
   function chooseTask(task: Task) {
     setSearchOpen(false)
+    setPriority('')
     setView(task.completion ? 'Completed' : 'Open')
     setTaskFocus({ id: task.id })
     const taskLocation = window.location.hash ? '#/tasks' : ''
@@ -254,6 +305,22 @@ export function App() {
       })
       if (document.activeElement?.id === 'undo-completion') focusTasks()
     }, 'Couldn’t undo the completion. Try Undo again.')
+  }
+
+  function undoDeletion(task: Task) {
+    void write(async () => {
+      const restored = await db.restoreTask(task)
+      setFeedback({
+        message: restored ? 'Task restored.' : 'This task has already changed.',
+      })
+      if (restored) setTaskFocus({ id: task.id })
+      if (document.activeElement?.id === 'undo-completion') focusTasks()
+    }, 'Couldn’t restore the task. Try Undo again.')
+  }
+
+  function closeBackup() {
+    setBackupOpen(false)
+    requestAnimationFrame(() => dataButton.current?.focus())
   }
 
   function renderRows(tasks: Task[]) {
@@ -362,8 +429,22 @@ export function App() {
                 })}
               </time>
             </div>
+            <button
+              ref={dataButton}
+              type="button"
+              className="text-button workspace-data"
+              aria-haspopup="dialog"
+              onClick={() => setBackupOpen(true)}
+            >
+              Workspace data
+            </button>
           </header>
           <section className="tasks" aria-labelledby="tasks">
+            {!online && (
+              <p role="status" className="offline-note">
+                Offline · Changes are saved in this browser.
+              </p>
+            )}
             <QuickAdd disabled={!ready} onAdd={() => setView('Open')} />
             <div className="view-switcher" role="group" aria-label="Task views">
               {(Object.keys(views) as TaskView[]).map((item) => (
@@ -375,17 +456,38 @@ export function App() {
                   onClick={() => setView(item)}
                 >
                   {item}
-                  {grouped && (
-                    <span aria-hidden="true">{grouped[item].length}</span>
+                  {grouped && item !== 'Calendar' && (
+                    <span aria-hidden="true">
+                      {grouped[item].filter(matchesPriority).length}
+                    </span>
                   )}
                 </button>
               ))}
             </div>
+            {page === 'tasks' &&
+            (grouped?.Open.length || grouped?.Completed.length || priority) ? (
+              <label className="priority-filter">
+                Priority
+                <select
+                  value={priority}
+                  onChange={(event) =>
+                    setPriority(event.target.value as Priority | '')
+                  }
+                >
+                  <option value="">All priorities</option>
+                  <option value="high">High</option>
+                  <option value="normal">Normal</option>
+                  <option value="low">Low</option>
+                </select>
+              </label>
+            ) : null}
             {workspace.status === 'error' && (
               <div className="workspace-error" role="alert">
                 <p>
                   <Icon name="warning" /> Couldn’t open browser storage. Check
-                  whether this browser allows site storage, then try again.
+                  whether this browser allows site storage, then try again. Use
+                  Workspace data to export a copy for recovery if records are
+                  damaged.
                 </p>
                 <button
                   type="button"
@@ -413,7 +515,7 @@ export function App() {
                   Visit
                 </a>
               )}
-              {feedback?.undo && (
+              {(feedback?.undo || feedback?.deleted) && (
                 <button
                   id="undo-completion"
                   type="button"
@@ -421,6 +523,8 @@ export function App() {
                   aria-disabled={pending || !ready}
                   onClick={() => {
                     if (ready && feedback.undo) undoCompletion(feedback.undo)
+                    if (ready && feedback.deleted)
+                      undoDeletion(feedback.deleted)
                   }}
                 >
                   <Icon name="undo" width="16" height="16" /> Undo
@@ -438,7 +542,15 @@ export function App() {
                 Opening workspace…
               </p>
             )}
-            {pinned.length > 0 && (
+            {page === 'tasks' && view === 'Calendar' && (
+              <TaskCalendar
+                date={agendaDate}
+                today={today}
+                tasks={calendarTasks}
+                select={setCalendarDate}
+              />
+            )}
+            {page === 'tasks' && pinned.length > 0 && (
               <section className="pinned-tasks" aria-labelledby="up-next">
                 <h2 id="up-next">
                   <Icon name="pin" width="15" height="15" /> Up next
@@ -446,11 +558,15 @@ export function App() {
                 {renderRows(pinned)}
               </section>
             )}
-            {unpinned.length > 0 && renderRows(unpinned)}
+            {page === 'tasks' && unpinned.length > 0 && renderRows(unpinned)}
             {ready && activeTasks.length === 0 && (
               <div className="empty-state">
-                <h2>{views[view][0]}</h2>
-                <p>{views[view][1]}</p>
+                <h2>{priority ? 'No matching tasks' : views[view][0]}</h2>
+                <p>
+                  {priority
+                    ? 'Choose another priority to see more tasks.'
+                    : views[view][1]}
+                </p>
               </div>
             )}
           </section>
@@ -522,7 +638,20 @@ export function App() {
               message: task.completion
                 ? 'Task deleted. Its growth was kept.'
                 : 'Task deleted.',
+              deleted: task,
             })
+          }}
+        />
+      )}
+      {backupOpen && (
+        <BackupDialog
+          onClose={closeBackup}
+          onRestore={() => {
+            closeBackup()
+            setFeedback({ message: 'Workspace restored.' })
+            setPriority('')
+            setView('Open')
+            if (workspace.status === 'error') retry()
           }}
         />
       )}

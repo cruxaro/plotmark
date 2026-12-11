@@ -118,7 +118,8 @@ export function makeWorldCamera(
   let pitch = 0
   let scale: WorldScale | null = null
   let reduced = false
-  let frame = 0
+  let updatePending = true
+  let lastStep: number | null = null
   let targetZoom = 0
   let flight: { from: number; yaw: number; pitch: number } | null = null
   const target = new Vector3()
@@ -144,11 +145,10 @@ export function makeWorldCamera(
     const grove = view?.grove ?? 0
     const focus = view?.focus
     const bed = !grove && !focus
+    const narrow = ease((0.76 - camera.aspect) / 0.23)
     const tx =
       focus?.x ??
-      (bed && view
-        ? clearing.x + (view.close ? 0 : camera.aspect < 0.66 ? 0.65 : 1.35)
-        : 0)
+      (bed && view ? clearing.x + (view.close ? 0 : 1.35 - narrow * 0.7) : 0)
     const tz =
       focus?.z ?? (bed && view ? clearing.z - (view.close ? 0 : 0.35) : 0.8)
     const base =
@@ -158,7 +158,7 @@ export function makeWorldCamera(
           ? 0.56
           : 0.08
     const near = focus?.distance ?? (focus ? 6.6 : bed ? 5.65 : 10.8)
-    const fit = camera.aspect < 0.66 && !(view && bed) ? 1.22 : 1
+    const fit = view && bed ? 1 : 1 + 0.22 * narrow
     target.set(
       tx * (1 - ascent * 0.57),
       base + (focus?.height ?? 0.52) * (1 - ascent) + ascent * 1.5,
@@ -193,12 +193,12 @@ export function makeWorldCamera(
     regionalCamera.position.copy(target).add(offset)
     regionalCamera.lookAt(target)
 
-    if (zoom > 0.805) {
-      if (!orbit) {
-        orbit = makeOrbitArt()
-        spaceScene.add(orbit.root)
-        orbit.pixelRatio(pixelRate)
-      }
+    if (view && zoom > 0.37 && !orbit) {
+      orbit = makeOrbitArt(draw)
+      spaceScene.add(orbit.root)
+      orbit.pixelRatio(pixelRate)
+    }
+    if (zoom > 0.805 && orbit) {
       orbit.prepare(view?.count ?? 0)
       const spaceDistance = ease((zoom - 1.04) / (zoomLimits.far - 1.04))
       const earthApproach = ease((zoom - 0.805) / (zoomLimits.space - 0.805))
@@ -218,50 +218,49 @@ export function makeWorldCamera(
       )
       orbit.pose(yaw, pitch, spaceDistance, portrait)
     }
+  }
+
+  function invalidate() {
+    updatePending = true
     draw()
   }
 
   function cancelTransition() {
-    cancelAnimationFrame(frame)
-    frame = 0
     targetZoom = zoom
     flight = null
+    lastStep = null
   }
 
   function setZoom(value: number, smooth = false) {
     targetZoom = Math.max(-0.19, Math.min(view ? zoomLimits.far : 0.4, value))
     if (!smooth || reduced) {
-      cancelAnimationFrame(frame)
-      frame = 0
       zoom = targetZoom
-      update()
-      return
+      lastStep = null
     }
-    if (
-      Math.abs(targetZoom - zoom) < 0.24 &&
-      targetZoom <= 0.18 &&
-      zoom <= 0.18
-    ) {
-      setZoom(targetZoom)
-      return
-    }
-    if (frame) return
-    const step = () => {
+    invalidate()
+  }
+
+  function advance(now: number) {
+    if (zoom !== targetZoom) {
+      const elapsed = lastStep === null ? 16.7 : Math.min(34, now - lastStep)
+      lastStep = now
       const delta = targetZoom - zoom
       zoom =
-        Math.abs(delta) < 0.002
+        Math.abs(delta) < 0.003
           ? targetZoom
-          : zoom + Math.sign(delta) * Math.min(0.083, Math.abs(delta * 0.24))
+          : zoom + delta * (1 - Math.exp(-elapsed / 78))
       if (flight) {
         const distance = ease((zoom - 0.15) / (flight.from - 0.15))
         yaw = flight.yaw * distance
         pitch = flight.pitch * distance
         if (!distance) flight = null
       }
-      update()
-      frame = zoom === targetZoom ? 0 : requestAnimationFrame(step)
+      updatePending = true
     }
-    frame = requestAnimationFrame(step)
+    if (zoom === targetZoom) lastStep = null
+    if (!updatePending) return
+    updatePending = false
+    update()
   }
 
   function pointerDown(event: PointerEvent) {
@@ -285,12 +284,22 @@ export function makeWorldCamera(
     if (other) {
       const gap = (p: [number, number]) =>
         Math.hypot(p[0] - other[0], p[1] - other[1])
-      setZoom(zoom + (gap(old) - gap(next)) / 270)
+      // Zoom is relative to the two fingers. Moving both fingers also rotates
+      // around their midpoint instead of switching to a new camera target.
+      yaw -= (next[0] - old[0]) * 0.0035
+      pitch = Math.max(
+        -0.65,
+        Math.min(1.05, pitch + (next[1] - old[1]) * 0.0045),
+      )
+      setZoom(
+        zoom +
+          Math.log(Math.max(16, gap(old)) / Math.max(16, gap(next))) * 0.67,
+      )
       return
     }
     yaw -= (next[0] - old[0]) * 0.007
     pitch = Math.max(-0.65, Math.min(1.05, pitch + (next[1] - old[1]) * 0.009))
-    update()
+    invalidate()
   }
 
   function pointerUp(event: PointerEvent) {
@@ -339,27 +348,29 @@ export function makeWorldCamera(
 
   function wheel(event: WheelEvent) {
     event.preventDefault()
-    const unit = event.deltaMode === 0 ? 0.0011 : 0.03
-    if (flight) cancelTransition()
-    setZoom(
-      targetZoom + Math.max(-0.23, Math.min(0.23, event.deltaY * unit)),
-      true,
-    )
+    const unit =
+      event.deltaMode === 0 ? 0.0011 : event.deltaMode === 1 ? 0.031 : 0.18
+    nudge(Math.max(-0.23, Math.min(0.23, event.deltaY * unit)))
+  }
+
+  function nudge(delta: number) {
+    if (flight || delta * (targetZoom - zoom) < 0) cancelTransition()
+    setZoom(targetZoom + delta, true)
   }
 
   function move(action: CameraAction) {
     if (action === 'reset') {
-      yaw = 0
-      pitch = 0
+      cancelTransition()
+      if (zoom > 0.35 && !reduced) flight = { from: zoom, yaw, pitch }
+      else yaw = pitch = 0
       actions.reset?.()
-      setZoom(0)
+      setZoom(0, true)
     } else if (action === 'closer' || action === 'farther') {
-      if (flight) cancelTransition()
-      setZoom(targetZoom + (action === 'closer' ? -0.18 : 0.18), true)
+      nudge(action === 'closer' ? -0.18 : 0.18)
     } else {
       if (flight) cancelTransition()
       yaw += action === 'left' ? -0.31 : 0.31
-      update()
+      invalidate()
     }
   }
 
@@ -401,6 +412,9 @@ export function makeWorldCamera(
     sky,
     farSky,
     fog,
+    advance,
+    moving: () => zoom !== targetZoom,
+    needsLocal: () => zoom < 0.69,
     move,
     setView(next: ForestView | null, changedPlace: boolean) {
       view = next
@@ -416,9 +430,10 @@ export function makeWorldCamera(
         const canDescend = Boolean(
           next && !next.overview && zoom > 0.59 && !reduced,
         )
+        const reset = flight && targetZoom === 0 ? flight : null
         cancelTransition()
         if (canDescend) {
-          flight = { from: zoom, yaw, pitch }
+          flight = reset
           setZoom(0, true)
           return
         }
@@ -427,17 +442,17 @@ export function makeWorldCamera(
         zoom = next?.overview ? 0.75 : 0
         targetZoom = zoom
       }
-      update()
+      invalidate()
     },
     resize(aspect: number) {
       for (const lens of [camera, regionalCamera, orbitCamera])
         lens.aspect = aspect
-      camera.fov = aspect < 0.61 ? 60 : 49
-      regionalCamera.fov = aspect < 0.62 ? 53 : 48
-      orbitCamera.fov = aspect < 0.78 ? 53 : 45
+      camera.fov = 49 + 11 * ease((0.74 - aspect) / 0.22)
+      regionalCamera.fov = 48 + 5 * ease((0.74 - aspect) / 0.22)
+      orbitCamera.fov = 45 + 8 * ease((0.88 - aspect) / 0.25)
       for (const lens of [camera, regionalCamera, orbitCamera])
         lens.updateProjectionMatrix()
-      update()
+      invalidate()
     },
     scale: () => worldScale(zoom),
     layers() {
@@ -467,8 +482,9 @@ export function makeWorldCamera(
       orbit?.pixelRatio(value)
     },
     reduceMotion(value: boolean) {
+      if (reduced === value) return
       reduced = value
-      if (reduced && frame) {
+      if (reduced && zoom !== targetZoom) {
         const destination = targetZoom
         if (flight) {
           yaw = 0
@@ -477,6 +493,7 @@ export function makeWorldCamera(
         cancelTransition()
         setZoom(destination)
       }
+      invalidate()
     },
     dispose() {
       cancelTransition()
