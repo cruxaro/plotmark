@@ -31,3 +31,13 @@ jobs:
           pactl load-module module-null-sink sink_name=plotmark_ci
           pactl set-default-sink plotmark_ci
       - run: npm run test:e2e
+      - name: Retain failed Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-failures
+          path: |
+            test-results/**/trace.zip
+            test-results/**/error-context.md
+          retention-days: 7
+          if-no-files-found: ignore

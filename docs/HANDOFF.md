@@ -11,3 +11,5 @@ The established Vercel project is `sid-projects5/plotmark`. Link with `vercel li
 Use the previous deployment in the same project for a hosting rollback. Its public alias before 1.2.0 pointed at `plotmark-4c0797pep-sid-projects5.vercel.app`. Keep the same production origin so IndexedDB can open the existing workspace. Export a local backup before changing origins or troubleshooting corrupted records.
 
 To capture synthetic screenshots, a camera video, and a local performance sample, run `node scripts/capture-release.mjs http://localhost:4173 <output-directory>` against `npm run preview`. The measurement uses Chromium’s Metal backend on macOS. Keep evidence from real workspaces outside release assets.
+
+For a repeatable wheel ascent, globe rotation, and regional descent, run `node scripts/profile-camera.mjs http://localhost:4173 <output-directory>`. Use `PLOTMARK_COUNTS` to select fixture sizes and `PLOTMARK_CAMERA_VIDEO=1` with a single count to record the round trip. Run timing samples separately from Playwright workers and video capture.

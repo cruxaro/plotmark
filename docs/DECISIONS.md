@@ -13,3 +13,9 @@ Backup format 1 snapshots the four tables in one read transaction. Restore valid
 A tree’s ordinal determines its grove, location, and species. The saved count controls which objects exist and how large earned trees have grown. Close views load nearby artwork. Regional and orbital views share a map and a nested canopy sample capped at 1,250 trees. The camera blends local terrain, regional terrain, and orbit. A still renderer and field guide expose the environment when WebGL 2 is unavailable.
 
 The service worker precaches a versioned static build after an online visit. It installs a complete set before taking control, then serves the matching shell and assets. IndexedDB and presentation preferences remain browser-origin local. Offline caching depends on browser storage policy. The app uses no backend, account, tracking, or third-party assets.
+
+## Camera frame scheduling
+
+Garden owns one scheduled frame. Input invalidates the camera, and the frame advances its pose, updates any active ambient animation or reveal, and paints once. Hidden tabs and the Journey dialog suspend this scheduler. Resize preserves the adaptive pixel rate. Reduced motion settles camera transitions immediately.
+
+Orbit begins with small deterministic textures. A worker samples the same terrain at higher resolution without blocking input, and the offline shell caches the worker with the main renderer. The scene prepares local art during descent before it becomes visible.

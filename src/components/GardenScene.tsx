@@ -91,7 +91,7 @@ export function GardenScene({
   const resetView = useEffectEvent(() => onReset?.())
   const drawView = useEffectEvent((controller: Scene) => {
     controller.setView(bed, growth, forest)
-    controller.setMotion(!paused && !preview && !suspended, reduced)
+    controller.setMotion(!paused && !preview, reduced, suspended)
   })
 
   useEffect(() => {

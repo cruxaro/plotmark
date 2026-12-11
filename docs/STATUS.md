@@ -42,3 +42,9 @@ The evidence gallery includes desktop and phone renders, a 9.8-second capture of
 ## Verification limits
 
 Phone layouts were emulated. Physical iPhone and Windows devices were outside this pass. Local Firefox Nightly failed to open its temporary profile on macOS, so Firefox coverage runs in Linux CI. Browsers without WebGL 2 use the still view and Field Guide. Garden lighting has ambient animation and uses a fixed time of day.
+
+## 1.2.1 interaction pass
+
+The two 1.2.0 checks on the handoff commit failed the Chromium desktop wildlife resume test. Run 48769835568 recorded two paints after resume and timed out while waiting for a third. Its workflow retained the trace on the runner and uploaded no artifacts. Six local repeats of the original assertion passed. The previous renderer had independent ambient and invalidation frame callbacks, so one frame could paint twice. The patch uses a single scheduler and tests motion at a controlled frame cadence. CI now uploads failed traces. [Failed Actions run](https://github.com/orivstelq/plotmark/actions/runs/48769835568)
+
+At 19, 500, 2,500, 5,000, and 12,500 contributions on the M2 MacBook Air with Chromium 160 and Metal, the original build’s largest first-ascent frame gap was 467–483 ms. In the first isolated patch profile it was 67–133 ms. The worker prepares the globe textures, and the renderer defers local detail builds until the camera is descending.
