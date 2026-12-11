@@ -33,6 +33,9 @@ export function GardenScene({
   introduce,
   paused,
   toggleMotion,
+  toolbar,
+  preview = false,
+  suspended = false,
   children,
 }: {
   bed: number
@@ -42,7 +45,10 @@ export function GardenScene({
   forest: ForestView | null
   introduce: boolean
   paused: boolean
-  toggleMotion: () => void
+  toggleMotion?: () => void
+  toolbar?: ReactNode
+  preview?: boolean
+  suspended?: boolean
   children: ReactNode
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -56,15 +62,22 @@ export function GardenScene({
   const [reduced, setReduced] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
+  const grove = forest?.grove
+  const forestCount = forest?.count
+  const close = forest?.close
+  const overview = forest?.overview
+  const focus = forest?.focus
+  const isForest = forest !== null
   const drawView = useEffectEvent((controller: Scene) => {
     const first = Boolean(
       forest &&
+      !preview &&
       introduce &&
       !introduced.current &&
       !forestPreference('visited'),
     )
     controller.setView(bed, growth, forest, first && !reduced && !paused)
-    controller.setMotion(!paused, reduced)
+    controller.setMotion(!paused && !preview && !suspended, reduced)
     if (first) {
       introduced.current = true
       saveForestPreference('visited', true)
@@ -113,12 +126,25 @@ export function GardenScene({
 
   useEffect(() => {
     if (scene.current) drawView(scene.current)
-  }, [bed, growth, forest, introduce, paused, reduced])
+  }, [
+    bed,
+    growth,
+    grove,
+    forestCount,
+    close,
+    overview,
+    focus,
+    introduce,
+    paused,
+    reduced,
+    preview,
+    suspended,
+  ])
 
   useEffect(() => {
-    if (state === 'fallback' && forest && introduce)
+    if (state === 'fallback' && isForest && introduce)
       saveForestPreference('visited', true)
-  }, [state, forest, introduce])
+  }, [state, isForest, introduce])
 
   useEffect(() => {
     const controller = scene.current
@@ -131,7 +157,7 @@ export function GardenScene({
       return
     played.current = reveal
     if (reduced) return
-    if (forest) controller.revealForest(reveal)
+    if (isForest) controller.revealForest(reveal)
     else
       controller.revealGrowth(
         bed,
@@ -139,19 +165,55 @@ export function GardenScene({
         bedGrowth(reveal.to, bed),
       )
     return () => controller.stopReveal()
-  }, [bed, forest, reduced, reveal, state])
+  }, [bed, isForest, grove, overview, reduced, reveal, state])
 
   return (
     <>
+      {!preview && (toolbar || state === 'ready') && (
+        <div className="garden-toolbar">
+          {toolbar}
+          {state === 'ready' && (
+            <div
+              className="camera-controls"
+              role="group"
+              aria-label="Garden camera"
+            >
+              {actions.map(([action, label, text]) => (
+                <button
+                  key={action}
+                  type="button"
+                  className="icon-button"
+                  aria-label={label}
+                  onClick={() => scene.current?.moveCamera(action)}
+                >
+                  {text}
+                </button>
+              ))}
+              {forest && !forest.overview && !reduced && (
+                <button
+                  className="button secondary motion-control"
+                  type="button"
+                  aria-pressed={paused}
+                  onClick={toggleMotion}
+                >
+                  Pause motion
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <div className={forest ? 'bed-stage valley-stage' : 'bed-stage'}>
         <div
           className="garden-image"
           role="img"
           aria-label={
             forest
-              ? forest.close
-                ? 'Trailhead clearing'
-                : 'River valley, Grove ' + (forest.grove + 1)
+              ? forest.overview
+                ? 'Forest overview'
+                : forest.close
+                  ? 'Trailhead clearing'
+                  : 'River valley, Grove ' + (forest.grove + 1)
               : 'Garden bed ' + (bed + 1)
           }
           aria-describedby={descriptionId}
@@ -173,39 +235,7 @@ export function GardenScene({
           )}
         </div>
       </div>
-      {state === 'ready' && (
-        <div className="garden-view-controls">
-          <p>Drag to turn. Pinch to zoom.</p>
-          <div
-            className="camera-controls"
-            role="group"
-            aria-label="Garden camera"
-          >
-            {actions.map(([action, label, text]) => (
-              <button
-                key={action}
-                type="button"
-                className="icon-button"
-                aria-label={label}
-                onClick={() => scene.current?.moveCamera(action)}
-              >
-                {text}
-              </button>
-            ))}
-            {forest && !reduced && (
-              <button
-                className="button secondary motion-control"
-                type="button"
-                aria-pressed={paused}
-                onClick={toggleMotion}
-              >
-                Pause motion
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      {state === 'fallback' && (
+      {!preview && state === 'fallback' && (
         <p className="garden-fallback">
           Still view. Interactive 3D is unavailable in this browser.
         </p>

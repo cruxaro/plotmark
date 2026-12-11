@@ -1,11 +1,15 @@
+import { useRef } from 'react'
 import {
   fieldNotes,
-  forestWildlife,
+  forestHabitats,
+  treeDiscoveries,
+  TREES_PER_GROVE,
   groveTrees,
   wildlifePoint,
   type Point,
   type Resident,
 } from '../forest'
+import { GROWTH_PER_BED } from '../garden'
 
 export function ForestGuide({
   count,
@@ -16,19 +20,36 @@ export function ForestGuide({
   grove: number
   onVisit: (grove: number, name: Resident, point: Point) => void
 }) {
+  const guide = useRef<HTMLDetailsElement>(null)
   const trees = new Map<Resident, { grove: number; point: Point }>()
-  for (const index of new Set([grove, 0])) {
+  const unlockedTrees = treeDiscoveries
+    .filter(({ at }) => count >= at)
+    .map(({ at }) => Math.floor((at - GROWTH_PER_BED - 1) / TREES_PER_GROVE))
+  for (const index of new Set([grove, 0, ...unlockedTrees])) {
     for (const tree of groveTrees(count, index)) {
       if (!trees.has(tree.species))
         trees.set(tree.species, { grove: index, point: tree })
     }
   }
-  const wildlife = forestWildlife(count).map(
-    (animal) => [animal, { grove: 0, point: wildlifePoint(animal) }] as const,
-  )
+  const wildlife = forestHabitats(count)
+    .sort((a, b) => Number(b.grove === grove) - Number(a.grove === grove))
+    .map(
+      ({ name, grove }) =>
+        [name, { grove, point: wildlifePoint(name, grove) }] as const,
+    )
 
   return (
-    <details className="forest-guide">
+    <details
+      ref={guide}
+      className="forest-guide"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && guide.current?.open) {
+          event.stopPropagation()
+          guide.current.open = false
+          guide.current.querySelector('summary')?.focus()
+        }
+      }}
+    >
       <summary>Field guide</summary>
       <div className="forest-guide-notes">
         {[
@@ -41,7 +62,7 @@ export function ForestGuide({
                 <h2>{heading}</h2>
                 <ul>
                   {entries.map(([name, { grove: home, point }]) => (
-                    <li key={name}>
+                    <li key={name + home}>
                       <div>
                         <strong>{name}</strong>
                         <p>{fieldNotes[name]}</p>
@@ -50,7 +71,10 @@ export function ForestGuide({
                         className="text-button"
                         type="button"
                         aria-label={`Visit ${name}, Grove ${home + 1}`}
-                        onClick={() => onVisit(home, name, point)}
+                        onClick={() => {
+                          if (guide.current) guide.current.open = false
+                          onVisit(home, name, point)
+                        }}
                       >
                         View <span aria-hidden="true">↗</span>
                       </button>
