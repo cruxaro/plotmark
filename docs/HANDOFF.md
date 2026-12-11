@@ -13,3 +13,5 @@ Use the previous deployment in the same project for a hosting rollback. Its publ
 To capture synthetic screenshots, a camera video, and a local performance sample, run `node scripts/capture-release.mjs http://localhost:4173 <output-directory>` against `npm run preview`. The measurement uses Chromium’s Metal backend on macOS. Keep evidence from real workspaces outside release assets.
 
 For a repeatable wheel ascent, globe rotation, and regional descent, run `node scripts/profile-camera.mjs http://localhost:4173 <output-directory>`. Use `PLOTMARK_COUNTS` to select fixture sizes and `PLOTMARK_CAMERA_VIDEO=1` with a single count to record the round trip. Run timing samples separately from Playwright workers and video capture.
+
+If Playwright Firefox on macOS 27 reports that its profile folder is missing, set `CFFIXED_USER_HOME` to an empty temporary directory for the Firefox test run. This gives the bundled browser its own application-data location while Playwright manages each test profile. [Playwright issue](https://github.com/microsoft/playwright/issues/42768)
