@@ -406,12 +406,12 @@ test('reveals and then withdraws a dated territory band without moving Trailhead
   await useStillView(page)
   await seedLegacyGarden(page, 99)
   await page.goto('/')
+  await expect(
+    page.getByRole('heading', { name: 'No open tasks' }),
+  ).toBeVisible()
   const title = page.getByRole('textbox', { name: 'New task title' })
   await title.fill('Mark the bend')
-  await expect(
-    page.getByRole('button', { name: 'Add', exact: true }),
-  ).toBeEnabled()
-  await title.press('Enter')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page
     .getByRole('button', { name: 'Complete Mark the bend', exact: true })
     .click()

@@ -24,7 +24,6 @@ import {
 import {
   clearing,
   groveWildlife,
-  groveCount,
   type Animal,
   groveTrees,
   riverWidth,
@@ -126,9 +125,9 @@ export function terrainHeight(
 }
 
 function edge(grove: number, z: number, side: number) {
-  const taper = Math.max(0, Math.abs(z + 1) - 12)
+  const taper = Math.max(0, Math.min(18, Math.abs(z + 1)) - 12)
   return (
-    side * (16.7 - 0.28 * taper ** 1.5) +
+    side * (36.7 - 0.28 * taper ** 1.5) +
     0.41 * Math.sin((z - grove * (valleyEnd - valleyStart)) * 0.91 + side)
   )
 }
@@ -140,8 +139,6 @@ function colorMesh(vertices: number[], colors: number[]) {
   geometry.computeVertexNormals()
   return geometry
 }
-
-type Facets = ReturnType<typeof makeFacets>
 
 function makeFacets() {
   const vertices: number[] = []
@@ -219,13 +216,15 @@ function makeMappedLandscape(grove: number) {
   return [land.geometry(), water.geometry(), path.geometry()]
 }
 
-function makeLandscape(grove: number, count: number, distant = false) {
+function makeLandscape(grove: number, count: number) {
   if (mappedTerrain(grove)) return makeMappedLandscape(grove)
   const land = makeFacets()
   const river = makeFacets()
   const trail = makeFacets()
   const contour = grove % 3
-  const depth = distant ? 14 : 44
+  const depth = 66
+  const from = valleyStart - 20
+  const to = valleyEnd + 20
   const height = (x: number, z: number) => terrainHeight(grove, x, z, count)
   function row(z: number): XYZ[] {
     const center = riverX(grove, z)
@@ -233,9 +232,9 @@ function makeLandscape(grove: number, count: number, distant = false) {
     const west = center - width
     const east = center + width
     const segments = [
-      [edge(grove, z, -1), west, 20],
+      [edge(grove, z, -1), west, 33],
       [west, east, 5],
-      [east, edge(grove, z, 1), 15],
+      [east, edge(grove, z, 1), 28],
     ]
     const columns = segments.flatMap(([start, end, cells]) =>
       Array.from(
@@ -248,7 +247,7 @@ function makeLandscape(grove: number, count: number, distant = false) {
   }
 
   const rows = Array.from({ length: depth + 1 }, (_, i) =>
-    row(valleyStart + ((valleyEnd - valleyStart) * i) / depth),
+    row(from + ((to - from) * i) / depth),
   )
   const biome = groveRegion(grove, count).at
   const grass = (
@@ -260,15 +259,16 @@ function makeLandscape(grove: number, count: number, distant = false) {
   )[contour]
   const ridge = [0x7b9063, 0x718764, 0x758b5c][contour]
   const shore = [0xac9e73, 0xb4a67a, 0xae9867][contour]
-  const bankTints = [0x625741, 0x656046, 0x6d684a, 0x5a6346]
   for (let r = 0; r < depth; r++) {
     const near = rows[r]
     const far = rows[r + 1]
     for (let c = 0; c < near.length - 1; c++) {
       const random = scatter(r * 131 + c * 17 + contour * 31)
       const h = near[c][1]
-      const color =
-        c >= 19 && c <= 26 && h < 0.025 ? shore : h > 1 ? ridge : grass
+      const z = near[c][2]
+      const margin =
+        Math.abs(near[c][0] - riverX(grove, z)) - riverWidth(grove, z)
+      const color = margin < 0.65 && h < 0.025 ? shore : h > 1 ? ridge : grass
       if ((c + r) % 2) {
         land.triangle(near[c], far[c], far[c + 1], color, 0.93 + random * 0.14)
         land.triangle(
@@ -289,8 +289,6 @@ function makeLandscape(grove: number, count: number, distant = false) {
         )
       }
     }
-    shelf(land, near[0], far[0], bankTints[r % 4])
-    shelf(land, far.at(-1)!, near.at(-1)!, bankTints[(r + 2) % 4])
 
     const z = near[0][2]
     const next = far[0][2]
@@ -320,12 +318,6 @@ function makeLandscape(grove: number, count: number, distant = false) {
       )
     }
   }
-  for (let c = 0; c < rows[0].length - 1; c++) {
-    const last = rows[depth]
-    shelf(land, rows[0][c + 1], rows[0][c], bankTints[c % 4])
-    shelf(land, last[c], last[c + 1], bankTints[(c + 2) % 4])
-  }
-
   function path(point: (t: number) => Point, length: number, width: number) {
     function sides(t: number) {
       const { x, z } = point(t)
@@ -352,7 +344,7 @@ function makeLandscape(grove: number, count: number, distant = false) {
   }
   path(
     (t) => {
-      const z = valleyStart + 0.32 + (valleyEnd - valleyStart - 0.64) * t
+      const z = from + 0.32 + (to - from - 0.64) * t
       return { x: trailX(grove, z), z }
     },
     105,
@@ -374,12 +366,6 @@ function makeLandscape(grove: number, count: number, distant = false) {
     )
   }
   return [land.geometry(), river.geometry(), trail.geometry()]
-}
-
-function shelf(facets: Facets, a: XYZ, b: XYZ, color: number) {
-  const foot = ([x, , z]: XYZ): XYZ => [x * 0.976, -1.65, (z + 1) * 0.973 - 1]
-  facets.triangle(a, foot(a), b, color)
-  facets.triangle(b, foot(a), foot(b), color, 0.83)
 }
 
 function treeParts(
@@ -519,7 +505,6 @@ export function makeForestArt(assets: Assets) {
   const motion: ((time: number) => void)[] = []
   let groveIndex: number | null = null
   let shownCount = 0
-  let neighbours = ''
   let terrainKey = ''
 
   function bake(group: Group, track = staticBatches) {
@@ -575,36 +560,20 @@ export function makeForestArt(assets: Assets) {
   function place(grove: number, count: number) {
     clearTrees()
     const region = groveRegion(grove, count)
-    const adjacent =
-      count >= 100 && !mappedTerrain(grove) && grove === 0
-        ? [grove - 1, grove + 1].filter(
-            (index) =>
-              index >= 0 && index < groveCount(count) && !mappedTerrain(index),
-          )
-        : []
-    const nextNeighbours = adjacent.join(',')
     const discoveries = [72, 360, 7500].filter((at) => count >= at).length
     const key = region.id + discoveries
-    if (
-      grove !== groveIndex ||
-      nextNeighbours !== neighbours ||
-      key !== terrainKey
-    ) {
-      neighbours = nextNeighbours
+    if (grove !== groveIndex || key !== terrainKey) {
       terrainKey = key
       clearTerrain()
       groveIndex = grove
-      terrain = [grove, ...adjacent].flatMap((tile) =>
-        makeLandscape(tile, count, tile !== grove).map((geometry, index) => {
-          const mesh = new Mesh(
-            geometry,
-            index === 1 ? waterMaterial : landMaterial,
-          )
-          mesh.position.z = (grove - tile) * (valleyEnd - valleyStart)
-          root.add(mesh)
-          return mesh
-        }),
-      )
+      terrain = makeLandscape(grove, count).map((geometry, index) => {
+        const mesh = new Mesh(
+          geometry,
+          index === 1 ? waterMaterial : landMaterial,
+        )
+        root.add(mesh)
+        return mesh
+      })
       details(grove, count)
       bake(still)
       bake(waterLines)
@@ -615,22 +584,6 @@ export function makeForestArt(assets: Assets) {
       { tint: number; object: Object3D }[]
     >()
     const trees = groveTrees(count, grove)
-    for (const tile of adjacent) {
-      const offset = (grove - tile) * (valleyEnd - valleyStart)
-      for (const tree of groveTrees(count, tile).filter(
-        ({ slot }) => slot % 3 === 0,
-      )) {
-        const y = terrainHeight(tile, tree.x, tree.z, count)
-        const pine = ['Pine', 'Fir', 'Cedar'].includes(tree.species)
-        const height = tree.size * (pine ? 2.7 : 1.43)
-        batch(
-          pine ? 'cone' : 'leaf',
-          0x5a7e58,
-          [tree.x, y + height * 0.68, tree.z + offset],
-          [tree.size * 0.91, height, tree.size],
-        )
-      }
-    }
     function batch(
       geometry: string,
       tint: number,
