@@ -257,24 +257,21 @@ export function makeWorldCamera(
             ? 0.56
             : 0.08
         : 0
-      const near =
-        focus?.distance ??
-        (focus ? 6.6 : bed ? (land && !view?.close ? 7.6 : 5.9) : 10.8)
-      const fit = camera.aspect < 0.66 ? 1.22 : 1
+      const near = focus?.distance ?? (focus ? 6.6 : bed ? 5.65 : 10.8)
+      const fit = camera.aspect < 0.66 && !(land && bed) ? 1.22 : 1
       target.set(
         tx * (1 - t * 0.78),
         base + (focus?.height ?? 0.52) * (1 - t) + t * 1.7,
         tz + (valleyEnd * 0.39 - tz) * t,
       )
       offset.set(
-        bed && land && !view?.close ? -0.43 * (1 - t) : 0.16 * near,
+        bed && land ? (-6.98 - tx) * (1 - t) : 0.16 * near,
         (focus?.lift ?? (focus?.height ? 1.5 : bed && land ? 1.86 : 1.42)) +
           t * 17 +
           pitch * (2.3 + t * 7),
         (near * (1 + Math.min(0, zoom) * 1.7) + t * 30) * fit,
       )
       offset.y = Math.max(0.95, offset.y)
-      if (land && bed) offset.applyAxisAngle(axis, -0.21)
       if (focus?.angle) offset.applyAxisAngle(axis, (1 - t) * focus.angle)
     }
     if (next !== 'Globe') offset.applyAxisAngle(axis, yaw)
@@ -449,6 +446,7 @@ export function makeWorldCamera(
     },
     resize(aspect: number) {
       camera.aspect = aspect
+      camera.fov = aspect < 0.61 ? 60 : 49
       camera.updateProjectionMatrix()
       update()
     },

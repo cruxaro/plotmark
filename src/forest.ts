@@ -307,7 +307,7 @@ export function sitePoint(id: SiteId, grove: number): Point {
       return {
         x: riverX(grove, -3.4) - 0.9,
         z: -3.4,
-        height: 6.7,
+        height: 7.65,
         angle: 0.58,
         distance: 11.3,
         lift: 3.1,

@@ -192,8 +192,12 @@ export function buildCountryside(
     for (const x of [low, high]) {
       for (let i = 0; i < 6; i++) rail(x, from + i * 1.35, 1.39, false)
     }
-    for (const z of [from, to])
-      for (let i = 0; i < 5; i++) rail(low + i * 1.25, z, 1.3, true)
+    for (const z of [from, to]) {
+      for (let i = 0; i < 5; i++) {
+        if (z === from && i === 3 && has('tractor')) continue
+        rail(low + i * 1.25, z, 1.3, true)
+      }
+    }
 
     if (has('barn')) house({ x: center - 1.3, z: -3.65 }, 'barn', 0.07)
     if (has('orchard')) {
@@ -468,7 +472,7 @@ function buildAnimal(
           const orbit = t * 0.47
           bird.position.set(
             Math.sin(orbit) * 4.2,
-            5.6 + Math.sin(orbit * 2) * 0.43,
+            7.55 + Math.sin(orbit * 2) * 0.43,
             Math.cos(orbit) * 3.6,
           )
           bird.rotation.set(0, -orbit + Math.PI / 2, 0.14)

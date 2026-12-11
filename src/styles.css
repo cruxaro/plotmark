@@ -1893,7 +1893,7 @@ select {
     gap: 2px;
   }
   .workspace-garden .forest-places select {
-    max-width: 105px;
+    max-width: 96px;
     font-size: 12px;
   }
   .workspace-garden .forest-places .button,
