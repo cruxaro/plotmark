@@ -1,0 +1,187 @@
+import { planting, type Stage, type Variety } from '../garden'
+
+const palettes: Record<Variety, [string, string]> = {
+  Basil: ['#616161', '#8a8a8a'],
+  Calendula: ['#717171', '#a0a0a0'],
+  Oats: ['#717171', '#8f8f8f'],
+  Nasturtium: ['#686868', '#797979'],
+  Fern: ['#616161', '#858585'],
+  Chamomile: ['#6a6a6a', '#f0f0f0'],
+}
+
+export function Plant({ stage, variety }: { stage: Stage; variety: Variety }) {
+  if (stage === 0) return null
+  const [green, accent] = palettes[variety]
+  const bloom =
+    stage === 3 &&
+    (variety === 'Calendula' ||
+      variety === 'Nasturtium' ||
+      variety === 'Chamomile')
+
+  return (
+    <g>
+      <path
+        d="M0 0Q-1-9 1-14"
+        stroke={green}
+        strokeWidth="1.7"
+        fill="none"
+        strokeLinecap="round"
+      />
+      <path
+        d="M0-7Q-10-5-12-15Q-3-16 0-7M0-10Q1-20 10-19Q11-12 0-10"
+        fill={green}
+      />
+      {stage >= 2 && (
+        <>
+          <path
+            d="M0-1Q4-19 0-29M0-11L-13-21m14 4 11-7"
+            stroke={green}
+            strokeWidth="1.8"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path
+            d="M-4-15Q-16-13-20-24Q-8-27-4-15M2-18Q7-29 18-28Q17-19 2-18M1-23Q-7-26-5-34Q4-33 1-23"
+            fill={green}
+          />
+        </>
+      )}
+      {stage === 3 && (
+        <>
+          <path
+            d="M0-5Q-1-23-12-37M2-13Q10-25 13-37M0-26L1-43"
+            stroke={green}
+            strokeWidth="1.6"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path
+            d="M-6-27Q-18-24-22-34Q-12-37-6-27M7-26Q12-38 22-36Q21-27 7-26"
+            fill={green}
+          />
+          {bloom ? (
+            <g fill={accent}>
+              <path d="M-12-42a3 3 0 0 1 3 2 3 3 0 1 1 2 6 3 3 0 0 1-5 3 3 3 0 0 1-5-3 3 3 0 1 1 2-6 3 3 0 0 1 3-2Z" />
+              <path d="M1-50a4 4 0 0 1 4 3 4 4 0 1 1 3 7 4 4 0 0 1-7 3 4 4 0 0 1-6-3 4 4 0 1 1 2-7 4 4 0 0 1 4-3Z" />
+              <circle cx="14" cy="-39" r="5.5" />
+              <path
+                d="M-12-37h.01M1-44h.01m13 5h.01"
+                stroke={variety === 'Chamomile' ? '#727272' : '#4c4c4c'}
+                strokeWidth="3.5"
+                strokeLinecap="round"
+              />
+            </g>
+          ) : variety === 'Oats' ? (
+            <path
+              d="M1-37Q-5-43 1-50Q7-43 1-37m-11 2q-9-1-9-10 8 1 9 10m22 1q-1-8 7-11 2 8-7 11"
+              fill={accent}
+            />
+          ) : variety === 'Fern' ? (
+            <path
+              d="M-11-34q-8 0-10-6 7 0 10 6m0-4q-2-6 4-9 0 6-4 9m10 1q-8-3-9-9 7 0 9 9m1-5q0-6 7-9-1 7-7 9m12 7q2-7 9-8-2 7-9 8m1-4q-5-3-4-10 6 4 4 10"
+              fill={accent}
+            />
+          ) : (
+            <path
+              d="M1-36Q-8-42 1-51Q10-43 1-36M-8-32Q-19-32-21-43Q-11-43-8-32M10-32Q11-43 21-45Q22-35 10-32"
+              fill={accent}
+            />
+          )}
+        </>
+      )}
+    </g>
+  )
+}
+
+const furrows = [
+  [173, 91],
+  [224, 116],
+  [276, 141],
+  [118, 116],
+  [169, 141],
+  [221, 166],
+]
+
+export function BedArt({ bed, growth }: { bed: number; growth: number }) {
+  const plants = furrows.map(([x, y], slot) => ({
+    x,
+    y,
+    ...planting(bed, slot, growth),
+  }))
+  const depthOrder = [...plants].sort((first, second) => first.y - second.y)
+  return (
+    <svg className="bed-art" viewBox="0 0 404 254" aria-hidden="true">
+      <path d="m48 130 124-67 174 77-126 73Z" fill="#1e1e1e" />
+      <g
+        fill="none"
+        stroke="#8b8b8b"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="m57 93-2-6m2 6 3-9m-3 9 5-3M106 187l-6-5m6 5-1-9m1 9 3-5m197 12-3-5m3 5 1-9m-1 9 5-4m26-87-3-6m3 6 2-10m-2 10 4-6m-104-60 1-6m-1 6-3-4" />
+      </g>
+      <g fill="#7b7b7b">
+        <path d="m68 167 5-5 8 2 2 4-7 4ZM318 173l6-4 6 4-3 4-7-1ZM263 66l6-4 6 3-1 3-8 1ZM139 53l5-3 7 2 1 3-7 2Z" />
+        <path d="m63 174 5-3 4 4-6 2Zm267 4 5-2 2 3-5 2Zm-47-108 5-2 3 3-6 2Z" />
+      </g>
+      <path
+        d="m64 124 157 74 109-56v-16l-156-73L64 108Z"
+        fill="#9a9a9a"
+        stroke="#6c6c6c"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M64 108 174 53l156 73-109 57Z"
+        fill="#c2c2c2"
+        stroke="#6c6c6c"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m77 109 97-47 143 65-97 49Z"
+        fill="#999999"
+        stroke="#7d7d7d"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m221 183 109-57v16l-109 56Z"
+        fill="#7f7f7f"
+        stroke="#6c6c6c"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m71 118 64 30m10 5 67 32m20-1 47-24m11-6 30-15"
+        fill="none"
+        stroke="#6c6c6c"
+        strokeOpacity=".48"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+      <g
+        fill="none"
+        stroke="#7b7b7b"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeDasharray="3 5"
+      >
+        <path d="m123 89 145 67m-100-92-85 42m51 28 91-46m-39 70 91-46" />
+      </g>
+      {depthOrder.map(({ x, y, stage, variety }) => (
+        <g key={`${x}-${y}`} transform={`translate(${x} ${y - 4})`}>
+          <path
+            d="M-12 1q5-5 10-3m3 7q6 1 12-4m-12-2 3-1"
+            fill="none"
+            stroke="#696969"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <Plant stage={stage} variety={variety} />
+        </g>
+      ))}
+    </svg>
+  )
+}

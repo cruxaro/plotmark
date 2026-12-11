@@ -1,14 +1,26 @@
 import { GROWTH_PER_BED } from './garden'
+import { groveRegion, regions, regionGrove, TREES_PER_GROVE } from './regions'
 
-export const TREES_PER_GROVE = 24
+export { TREES_PER_GROVE } from './regions'
 export const groveLength = 32
 export const valleyStart = -17
 export const valleyEnd = valleyStart + groveLength
 export const clearing = { x: -6.7, z: 5.25 }
 
 export type Point = { x: number; z: number; height?: number; zoom?: number }
-type TreeSpecies = 'Pine' | 'Oak' | 'Birch' | 'Willow'
-type Animal = 'Swallow' | 'Butterflies' | 'Rabbit' | 'Heron' | 'Deer'
+export type TreeSpecies =
+  'Pine' | 'Oak' | 'Birch' | 'Willow' | 'Alder' | 'Fir' | 'Cedar' | 'Yew'
+export type Animal =
+  | 'Swallow'
+  | 'Butterflies'
+  | 'Rabbit'
+  | 'Heron'
+  | 'Deer'
+  | 'Beaver'
+  | 'Fox'
+  | 'Owl'
+  | 'Elk'
+  | 'Hawk'
 export type Resident = TreeSpecies | Animal
 
 export const fieldNotes: Record<Resident, string> = {
@@ -16,6 +28,15 @@ export const fieldNotes: Record<Resident, string> = {
   Oak: 'A broad canopy at the edge of the clearing.',
   Birch: 'Pale trunks and light leaves in the mixed stands.',
   Willow: 'Long branches leaning over the riverbank.',
+  Alder: 'Small round leaves beside the quiet water.',
+  Fir: 'A narrow crown above the sheltered woodland.',
+  Cedar: 'Broad, separated tiers above the ridge.',
+  Yew: 'Low, dark boughs in the old-growth shade.',
+  Beaver: 'Swims the shallows near the lodge.',
+  Fox: 'Keeps to the edge of the woodland glade.',
+  Owl: 'Perches above the rocky creek.',
+  Elk: 'Walks the high pine slopes.',
+  Hawk: 'Circles above the second valley.',
   Swallow: 'Circles over the open valley.',
   Butterflies: 'Visit the flowers by the trailhead.',
   Rabbit: 'Forages in the grass at the grove’s edge.',
@@ -23,13 +44,26 @@ export const fieldNotes: Record<Resident, string> = {
   Deer: 'Browses among the trees on the far bank.',
 }
 
-const wildlifeArrivals: [Animal, number][] = [
-  ['Swallow', 0],
-  ['Butterflies', 6],
-  ['Rabbit', 12],
-  ['Heron', 18],
-  ['Deer', 24],
+const wildlifeArrivals: { name: Animal; at: number; grove: number }[] = [
+  { name: 'Swallow', at: GROWTH_PER_BED, grove: 0 },
+  { name: 'Butterflies', at: 24, grove: 0 },
+  { name: 'Rabbit', at: 30, grove: 0 },
+  { name: 'Heron', at: 36, grove: 0 },
+  { name: 'Deer', at: 42, grove: 0 },
+  { name: 'Beaver', at: 100, grove: regionGrove(regions[1]) },
+  { name: 'Deer', at: 250, grove: regionGrove(regions[2]) },
+  { name: 'Fox', at: 250, grove: regionGrove(regions[2]) },
+  { name: 'Owl', at: 500, grove: regionGrove(regions[3]) },
+  { name: 'Elk', at: 1000, grove: regionGrove(regions[4]) },
+  { name: 'Hawk', at: 2500, grove: regionGrove(regions[5]) },
 ]
+
+export const treeDiscoveries = [
+  { at: 160, species: 'Alder' },
+  { at: 750, species: 'Fir' },
+  { at: 1600, species: 'Cedar' },
+  { at: 3500, species: 'Yew' },
+] as const
 
 export type ForestTree = Point & {
   species: TreeSpecies
@@ -125,7 +159,11 @@ export function groveTree(
   const z = depth + shift
   const x =
     riverX(grove, z) + bank + (grove ? (scatter(seed + 21) - 0.5) * 0.7 : 0)
-  const species =
+  const plantedAt = GROWTH_PER_BED + grove * TREES_PER_GROVE + slot + 1
+  const discovered = treeDiscoveries.findLast(({ at }) => at <= plantedAt)
+  const varied =
+    discovered && (discovered.at === plantedAt || scatter(seed + 133) < 0.14)
+  const originalSpecies =
     grove === 0 ||
     kind === 'Willow' ||
     kind === 'Pine' ||
@@ -134,15 +172,25 @@ export function groveTree(
       : kind === 'Oak'
         ? 'Birch'
         : 'Oak'
+  const species = varied ? discovered.species : originalSpecies
+  const habitat = groveRegion(grove, plantedAt)
+  const oldGrowth = habitat.at >= 2500
   const age = Math.min(
     1,
-    Math.max(0, (totalTrees - grove * TREES_PER_GROVE - slot - 1) / 11),
+    Math.max(
+      0,
+      (totalTrees - grove * TREES_PER_GROVE - slot - 1) /
+        (oldGrowth ? 84 : habitat.at >= 250 ? 30 : 11),
+    ),
   )
   return {
-    x,
+    x: species === 'Alder' ? riverX(grove, z) - riverWidth(grove, z) - 1.02 : x,
     z,
     species,
-    size: (0.49 + age * 0.51) * (0.92 + scatter(seed + 13) * 0.21),
+    size:
+      (0.49 + age * 0.51) *
+      (0.92 + scatter(seed + 13) * 0.21) *
+      (1 + (oldGrowth ? 0.48 : habitat.at >= 500 ? 0.2 : 0) * age),
     slot,
   }
 }
@@ -154,16 +202,40 @@ export function groveTrees(contributions: number, grove: number) {
   )
 }
 
-export function forestWildlife(contributions: number) {
-  if (contributions < GROWTH_PER_BED) return []
-  const trees = forestCount(contributions)
-  return wildlifeArrivals
-    .filter(([, arrival]) => trees >= arrival)
-    .map(([animal]) => animal)
+export function forestHabitats(contributions: number) {
+  return wildlifeArrivals.filter(({ at }) => contributions >= at)
 }
 
-export function wildlifePoint(animal: Animal): Point {
+export function forestWildlife(contributions: number) {
+  return [...new Set(forestHabitats(contributions).map(({ name }) => name))]
+}
+
+export function groveWildlife(contributions: number, grove: number) {
+  return forestHabitats(contributions)
+    .filter((habitat) => habitat.grove === grove)
+    .map(({ name }) => name)
+}
+
+export function wildlifePoint(animal: Animal, grove = 0): Point {
+  if (animal === 'Deer' && grove > 0) {
+    return { x: riverX(grove, -3) + 4.8, z: -3, height: 0.9, zoom: 1.48 }
+  }
   switch (animal) {
+    case 'Beaver':
+      return {
+        x: riverX(grove, 4.4) - riverWidth(grove, 4.4) * 0.67,
+        z: 4.4,
+        height: 0.34,
+        zoom: 1.5,
+      }
+    case 'Fox':
+      return { x: trailX(grove, 3.8) + 1.95, z: 3.8, height: 0.48, zoom: 1.6 }
+    case 'Owl':
+      return { x: riverX(grove, -2.4) - 6.7, z: -2.4, height: 2.38, zoom: 1.55 }
+    case 'Elk':
+      return { x: trailX(grove, 2.5) - 2.6, z: 2.5, height: 1.42, zoom: 1.23 }
+    case 'Hawk':
+      return { x: riverX(grove, -4), z: -4, height: 5.7, zoom: 0.88 }
     case 'Swallow':
       return { x: -1.8, z: -5.5, height: 4.25 }
     case 'Butterflies':
@@ -191,6 +263,11 @@ export function forestArrival(from: number, to: number) {
   if (to < GROWTH_PER_BED || to <= from) return ''
   const arrivals: string[] = []
   if (from < GROWTH_PER_BED) arrivals.push('The river valley opened.')
+  const newRegion = regions.findLast(
+    (region) =>
+      region.at > GROWTH_PER_BED && from < region.at && to >= region.at,
+  )
+  if (newRegion) arrivals.push(`${newRegion.name} opened.`)
   const added = forestCount(to) - forestCount(from)
   if (added === 1) {
     const last = forestCount(to) - 1

@@ -5,7 +5,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Garden } from './components/Garden'
+import { Garden, type GardenReading } from './components/Garden'
+import { Journey } from './components/Journey'
+import { destination, type Destination } from './regions'
 import { Icon } from './components/Icon'
 import { Progress } from './components/Progress'
 import { QuickAdd, TaskDialog, type DialogAction } from './components/TaskForms'
@@ -30,9 +32,9 @@ const views = {
 } satisfies Record<TaskView, string[]>
 
 const pages = [
-  { id: 'tasks', label: 'Tasks', icon: 'list' },
-  { id: 'garden', label: 'Garden', icon: 'garden' },
-  { id: 'progress', label: 'Progress', icon: 'progress' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'garden', label: 'Garden' },
+  { id: 'progress', label: 'Progress' },
 ] as const
 
 type Feedback = { message: string; undo?: { id: string; token: string } }
@@ -53,6 +55,18 @@ export function App() {
     visible: boolean
   } | null>(null)
   const [dialog, setDialog] = useState<DialogAction | null>(null)
+  const [journeyOpen, setJourneyOpen] = useState(false)
+  const journeyButton = useRef<HTMLButtonElement>(null)
+  const [reading, setReading] = useState<{
+    route: string
+    data: GardenReading
+  } | null>(null)
+  const showGardenReading = useCallback(
+    (data: GardenReading) => setReading({ route: location, data }),
+    [location],
+  )
+  const gardenReading =
+    page === 'garden' && reading?.route === location ? reading.data : null
   const [searchOpen, setSearchOpen] = useState(false)
   const searchReturn = useRef<HTMLElement | null>(null)
   const [taskFocus, setTaskFocus] = useState<TaskFocus | null>(null)
@@ -88,7 +102,8 @@ export function App() {
       if (
         (!event.metaKey && !event.ctrlKey) ||
         event.key.toLowerCase() !== 'k' ||
-        dialog
+        dialog ||
+        journeyOpen
       )
         return
       event.preventDefault()
@@ -101,7 +116,7 @@ export function App() {
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [dialog, searchOpen])
+  }, [dialog, journeyOpen, searchOpen])
 
   useLayoutEffect(() => {
     if (previousLocation.current !== location) {
@@ -127,6 +142,22 @@ export function App() {
     row.scrollIntoView({ block: 'nearest' })
     handledFocus.current = taskFocus
   }, [location, page, taskFocus, view, workspace.data])
+
+  function visitJourney(place: Destination) {
+    setJourneyOpen(false)
+    const target = new URLSearchParams({ region: place })
+    if (
+      gardenReading?.revision !== null &&
+      gardenReading?.revision !== undefined
+    ) {
+      target.set('state', String(gardenReading.revision))
+      if (gardenReading.date) target.set('date', gardenReading.date)
+    }
+    const url = '#/garden?' + target
+    if (window.location.hash === url)
+      document.getElementById('garden')?.focus({ preventScroll: true })
+    else window.location.hash = url
+  }
 
   function chooseTask(task: Task) {
     setSearchOpen(false)
@@ -208,22 +239,29 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <header className="top-navigation">
         <nav className="primary-nav" aria-label="Workspace">
-          {pages.map(({ id, label, icon }) => (
+          {pages.map(({ id, label }) => (
             <a
               key={id}
               href={`#/${id}`}
               aria-current={page === id ? 'page' : undefined}
             >
-              <Icon name={icon} width="17" height="17" /> {label}
+              {label}
             </a>
           ))}
+          <button
+            ref={journeyButton}
+            type="button"
+            className="icon-button journey-open"
+            aria-label="Journey"
+            aria-haspopup="dialog"
+            onClick={() => setJourneyOpen(true)}
+          >
+            <span aria-hidden="true">ⓘ</span>
+          </button>
         </nav>
-        <span className="local-note">
-          <Icon name="device" width="15" height="15" /> Stored in this browser
-        </span>
-      </aside>
+      </header>
       <main className={`workspace workspace-${page}`}>
         <div hidden={page !== 'tasks'}>
           <header className="workspace-heading tasks-heading">
@@ -348,6 +386,9 @@ export function App() {
             </header>
             <Garden
               key={location}
+              initialDestination={destination(params.get('region'))}
+              onReading={showGardenReading}
+              suspended={journeyOpen}
               initialRevision={
                 Number.isSafeInteger(state) && state > 0 ? state : null
               }
@@ -363,6 +404,18 @@ export function App() {
         )}
         {page === 'progress' && <Progress today={today} />}
       </main>
+      {journeyOpen && (
+        <Journey
+          count={gardenReading?.count ?? workspace.data?.count ?? 0}
+          onVisit={visitJourney}
+          onClose={() => {
+            setJourneyOpen(false)
+            requestAnimationFrame(() =>
+              journeyButton.current?.focus({ preventScroll: true }),
+            )
+          }}
+        />
+      )}
       {searchOpen && (
         <TaskSearch
           tasks={[...(grouped?.Open ?? []), ...(grouped?.Completed ?? [])]}

@@ -210,24 +210,24 @@ export function Progress({ today }: { today: string }) {
         <h1 id="progress" tabIndex={-1}>
           Progress
         </h1>
+        <div className="chart-period" role="group" aria-label="Date range">
+          {([7, 30] as const).map((length) => (
+            <button
+              type="button"
+              key={length}
+              aria-pressed={length === period}
+              onClick={() => setPeriod(length)}
+            >
+              {length} days
+            </button>
+          ))}
+        </div>
       </header>
       <section className="chart-panel" aria-labelledby="growth-heading">
         <header className="chart-heading">
           <div>
             <h2 id="growth-heading">Garden growth</h2>
             <p>{points ? summary : 'Daily garden totals'}</p>
-          </div>
-          <div className="chart-period" role="group" aria-label="Date range">
-            {([7, 30] as const).map((length) => (
-              <button
-                type="button"
-                key={length}
-                aria-pressed={length === period}
-                onClick={() => setPeriod(length)}
-              >
-                {length} days
-              </button>
-            ))}
           </div>
         </header>
         {snapshot.status === 'error' ? (

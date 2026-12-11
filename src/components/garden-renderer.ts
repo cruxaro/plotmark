@@ -29,26 +29,30 @@ import {
 import {
   clearing,
   forestCount,
-  forestWildlife,
   groveTrees,
+  groveWildlife,
   TREES_PER_GROVE,
   wildlifePoint,
   type Point,
 } from '../forest'
 import { makeForestArt, terrainHeight } from './forest-renderer'
+import { makeOverviewArt } from './overview-renderer'
+import { overviewExtent } from '../landscape'
+import { groveRegion } from '../regions'
 
 const palette: Record<Variety, [number, number, number]> = {
-  Basil: [0x486c43, 0x829851, 0xb3c078],
-  Calendula: [0x536d39, 0x859850, 0xeeb451],
-  Oats: [0x657946, 0x97a05c, 0xd8b873],
-  Nasturtium: [0x476a49, 0x739555, 0xd97755],
-  Fern: [0x456c48, 0x72935b, 0x9eba76],
-  Chamomile: [0x5a774b, 0x92a461, 0xfff4cc],
+  Basil: [0x616161, 0x8e8e8e, 0xb8b8b8],
+  Calendula: [0x646464, 0x8f8f8f, 0xb9b9b9],
+  Oats: [0x717171, 0x999999, 0xbababa],
+  Nasturtium: [0x606060, 0x898989, 0x898989],
+  Fern: [0x616161, 0x888888, 0xafafaf],
+  Chamomile: [0x6e6e6e, 0x9b9b9b, 0xf3f3f3],
 }
-const bedMoss = [0x8c955e, 0x768d64, 0xa19a59, 0x839271]
+const bedMoss = [0x8f8f8f, 0x858585, 0x979797, 0x8c8c8c]
 
 export type ForestView = {
   grove: number
+  overview?: boolean
   count: number
   close: boolean
   focus: Point | null
@@ -68,13 +72,13 @@ export function mountGardenScene(
   host.append(canvas)
 
   const scene = new Scene()
-  scene.background = new Color(0x252e23)
-  scene.add(new HemisphereLight(0xfffbea, 0x899188, 2))
-  const sun = new DirectionalLight(0xffedcf, 2.1)
+  scene.background = new Color(0x2b2b2b)
+  scene.add(new HemisphereLight(0xfbfbfb, 0x8f8f8f, 2))
+  const sun = new DirectionalLight(0xefefef, 2.1)
   sun.position.set(-4, 8, 3)
   scene.add(sun)
 
-  const camera = new OrthographicCamera(-4, 4, 3, -3, 0.1, 140)
+  const camera = new OrthographicCamera(-4, 4, 3, -3, 0.1, 700)
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.minPolarAngle = Math.PI * 0.22
@@ -89,13 +93,13 @@ export function mountGardenScene(
   const circle = new CircleGeometry(1, 24)
   const materials = new Map<number, Material>()
   const shadow = new MeshBasicMaterial({
-    color: 0x3c442f,
+    color: 0x414141,
     opacity: 0.105,
     transparent: true,
     depthWrite: false,
   })
   const waterMaterial = new MeshBasicMaterial({
-    color: 0x76aaa0,
+    color: 0x9e9e9e,
     transparent: true,
     depthWrite: false,
   })
@@ -129,6 +133,8 @@ export function mountGardenScene(
     return mesh
   }
 
+  const overview = makeOverviewArt()
+  overview.root.visible = false
   const forest = makeForestArt({ box, stone, leaf, stem, circle, piece })
   forest.root.visible = false
   const bed = new Group()
@@ -136,7 +142,7 @@ export function mountGardenScene(
   const water = new Group()
   const planter = new Group()
   planter.add(bed, plants, water)
-  scene.add(forest.root, planter)
+  scene.add(forest.root, overview.root, planter)
 
   // The three layers read as timber, sod, and soil from every camera angle.
   for (let layer = 0; layer < 3; layer++) {
@@ -149,19 +155,19 @@ export function mountGardenScene(
       [5.27 + layer * 0.16, 0.01, 4.04 + layer * 0.16],
     )
   }
-  piece(bed, box, 0x806044, [0, -0.44, 0], [5.15, 0.29, 3.82])
-  piece(bed, box, 0xb58a60, [0, -0.29, 0], [5.22, 0.13, 3.89])
+  piece(bed, box, 0x656565, [0, -0.44, 0], [5.15, 0.29, 3.82])
+  piece(bed, box, 0x909090, [0, -0.29, 0], [5.22, 0.13, 3.89])
   const sod = piece(bed, box, bedMoss[0], [0, -0.19, 0], [5.13, 0.12, 3.8])
-  piece(bed, box, 0x684c37, [0, -0.12, 0], [4.52, 0.18, 3.24])
+  piece(bed, box, 0x505050, [0, -0.12, 0], [4.52, 0.18, 3.24])
 
   for (const side of [-1, 1]) {
-    piece(bed, box, 0xb98d60, [0, -0.015, side * 1.66], [4.83, 0.26, 0.21])
-    piece(bed, box, 0xc59a6f, [side * 2.31, -0.015, 0], [0.21, 0.26, 3.15])
+    piece(bed, box, 0x939393, [0, -0.015, side * 1.66], [4.83, 0.26, 0.21])
+    piece(bed, box, 0xa0a0a0, [side * 2.31, -0.015, 0], [0.21, 0.26, 3.15])
     for (const end of [-1, 1]) {
       piece(
         bed,
         box,
-        0xd3ac80,
+        0xb1b1b1,
         [side * 2.33, 0.018, end * 1.68],
         [0.28, 0.32, 0.28],
       )
@@ -170,7 +176,7 @@ export function mountGardenScene(
       piece(
         bed,
         box,
-        row % 2 ? 0x906a4c : 0x876044,
+        row % 2 ? 0x707070 : 0x666666,
         [-1.97 + row * 0.72, -0.018, side * (0.96 + (row % 3) * 0.14)],
         [0.46, 0.022, 0.028],
       ).rotation.y = side * 0.09
@@ -181,7 +187,7 @@ export function mountGardenScene(
     const right = index % 2 === 0
     const x = (right ? 1 : -1) * (1.75 + (index % 4) * 0.14)
     const z = -1.38 + ((index * 11) % 25) * 0.113
-    const tint = [0x977f65, 0xb19b7f, 0x9f886b][index % 3]
+    const tint = [0x828282, 0x9e9e9e, 0x8b8b8b][index % 3]
     piece(
       bed,
       stone,
@@ -201,7 +207,7 @@ export function mountGardenScene(
       piece(
         bed,
         leaf,
-        blade === 0 ? 0x788e52 : 0x9f9d60,
+        blade === 0 ? 0x858585 : 0x999999,
         [x + blade * 0.047, -0.11 + (1 - Math.abs(blade)) * 0.02, z],
         [0.022, 0.075, 0.026],
       ).rotation.z = blade * -0.43
@@ -281,7 +287,7 @@ export function mountGardenScene(
       piece(
         plantGroup,
         leaf,
-        variety === 'Chamomile' ? 0xc99a38 : 0x88512d,
+        variety === 'Chamomile' ? 0x9d9d9d : 0x5a5a5a,
         [0, height, 0],
         [0.078, 0.049, 0.078],
       )
@@ -348,11 +354,11 @@ export function mountGardenScene(
     piece(
       bed,
       leaf,
-      slot % 2 ? 0x77543a : 0x805c3e,
+      slot % 2 ? 0x5a5a5a : 0x626262,
       [x, -0.045, z],
       [0.36, 0.072, 0.23],
     )
-    piece(bed, box, 0x543b2b, [x, -0.01, z + 0.27], [0.36, 0.014, 0.025])
+    piece(bed, box, 0x3f3f3f, [x, -0.01, z + 0.27], [0.36, 0.014, 0.025])
   })
 
   let paintFrame: number | null = null
@@ -434,14 +440,24 @@ export function mountGardenScene(
   const wideTarget = new Vector3(0, 0.48, -0.9)
   const cameraOffset = new Vector3(12.5, 25, 33)
   const target = new Vector3()
+  const overviewOffset = new Vector3(-141, 171, 101)
+  function overviewSpan(count: number) {
+    const extent = overviewExtent(count)
+    return Math.max(count >= 500 ? overviewExtent(5000) : 24, extent)
+  }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = host
     if (!width || !height) return
     const aspect = width / height
-    const vertical = view
-      ? Math.max(14.4, 22.2 / aspect)
-      : Math.max(3, 3.6 / aspect)
+    const vertical = view?.overview
+      ? Math.max(
+          15 + overviewSpan(view.count) * 0.28,
+          (26 + overviewSpan(view.count) * 0.4) / aspect,
+        )
+      : view
+        ? Math.max(14.4, 22.2 / aspect)
+        : Math.max(3, 3.6 / aspect)
     camera.left = -vertical * aspect
     camera.right = vertical * aspect
     camera.top = vertical
@@ -453,7 +469,7 @@ export function mountGardenScene(
 
   function frameCamera(at: Vector3, zoom: number) {
     controls.target.copy(at)
-    camera.position.copy(at).add(cameraOffset)
+    camera.position.copy(at).add(view?.overview ? overviewOffset : cameraOffset)
     camera.zoom = zoom
     camera.updateProjectionMatrix()
     controls.update()
@@ -466,13 +482,22 @@ export function mountGardenScene(
 
   function resetCamera() {
     if (view) {
-      if (view.close) frameCamera(bedTarget, closeZoom())
+      if (view.overview) {
+        const extent = overviewExtent(view.count)
+        frameCamera(target.set(extent * 0.06, 1.7, -extent * 0.48), 1)
+      } else if (view.close) frameCamera(bedTarget, closeZoom())
       else if (view.focus) {
         const { x, z, height = 1.15, zoom = 0.91 } = view.focus
         frameCamera(
-          target.set(x, terrainHeight(view.grove, x, z) + height, z),
+          target.set(
+            x,
+            terrainHeight(view.grove, x, z, view.count) + height,
+            z,
+          ),
           Math.min(controls.maxZoom, closeZoom() * zoom),
         )
+      } else if (groveRegion(view.grove, view.count).at >= 100) {
+        frameCamera(target.set(0, 1.25, 9.1), 0.84)
       } else {
         frameCamera(wideTarget, 1)
       }
@@ -534,6 +559,7 @@ export function mountGardenScene(
   function updateAnimation() {
     const running =
       view &&
+      !view.overview &&
       inView &&
       !document.hidden &&
       (ambient || introduction !== null || forestReveal !== null)
@@ -594,6 +620,7 @@ export function mountGardenScene(
       intro: boolean,
     ) {
       const changedPlace =
+        view?.overview !== next?.overview ||
         view?.grove !== next?.grove ||
         view?.close !== next?.close ||
         view?.focus?.x !== next?.focus?.x ||
@@ -605,10 +632,13 @@ export function mountGardenScene(
       clearReveal()
       stopForestReveal()
       if (changedPlace) introduction = null
-      forest.root.visible = next !== null
-      planter.visible = !next || next.grove === 0
-      if (next) {
-        if (view?.grove !== next.grove || changedGrowth) {
+      overview.root.visible = Boolean(next?.overview)
+      forest.root.visible = Boolean(next && !next.overview)
+      planter.visible = !next || (next.grove === 0 && !next.overview)
+      if (next?.overview) {
+        if (!view?.overview || changedGrowth) overview.place(next.count)
+      } else if (next) {
+        if (view?.overview || view?.grove !== next.grove || changedGrowth) {
           forest.place(next.grove, next.count)
           forest.animate(clock)
         }
@@ -619,9 +649,9 @@ export function mountGardenScene(
         setBed(index, growth)
       }
       view = next
-      controls.maxZoom = next ? 11.5 : 1.6
-      scene.background = new Color(next ? 0x303e32 : 0x252e23)
-      if (changedPlace || intro) {
+      controls.maxZoom = next?.overview ? 3.3 : next ? 11.5 : 1.6
+      scene.background = new Color(next ? 0x262626 : 0x212121)
+      if (changedPlace || intro || (next?.overview && changedGrowth)) {
         if (intro) {
           introduction = performance.now()
           frameCamera(bedTarget, closeZoom())
@@ -645,19 +675,17 @@ export function mountGardenScene(
     },
     revealGrowth,
     revealForest(range: WateringRange) {
-      if (!view) return
+      if (!view || view.overview) return
       const offset = view.grove * TREES_PER_GROVE
       const points: Point[] = groveTrees(range.to, view.grove).filter(
         ({ slot }) => offset + slot >= forestCount(range.from),
       )
-      if (view.grove === 0) {
-        const before = forestWildlife(range.from)
-        points.push(
-          ...forestWildlife(range.to)
-            .filter((animal) => !before.includes(animal))
-            .map(wildlifePoint),
-        )
-      }
+      const before = groveWildlife(range.from, view.grove)
+      points.push(
+        ...groveWildlife(range.to, view.grove)
+          .filter((animal) => !before.includes(animal))
+          .map((animal) => wildlifePoint(animal, view!.grove)),
+      )
       if (!points.length) return
       revealPoints = points
       forestReveal = performance.now()

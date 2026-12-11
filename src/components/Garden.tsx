@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   bedCount,
   bedGrowth,
@@ -7,12 +7,12 @@ import {
   PLANTS_PER_BED,
   stages,
   type Stage,
-  type Variety,
   type WateringRange,
 } from '../garden'
 import {
   forestArrival,
-  forestWildlife,
+  forestCount,
+  groveWildlife,
   groveCount,
   groveTreeCount,
   groveTrees,
@@ -27,194 +27,15 @@ import { formatDate } from '../tasks'
 import { GardenScene } from './GardenScene'
 import { ForestGuide } from './ForestGuide'
 import { ForestStill } from './ForestStill'
+import { BedArt, Plant } from './BedArt'
+import {
+  groveRegion,
+  regionGrove,
+  unlockedRegions,
+  type Destination,
+} from '../regions'
 import type { ForestView } from './garden-renderer'
 import { Icon } from './Icon'
-
-const palettes: Record<Variety, [string, string]> = {
-  Basil: ['#3F6D49', '#79935D'],
-  Calendula: ['#597B4E', '#D29B3D'],
-  Oats: ['#607A45', '#B48B44'],
-  Nasturtium: ['#4A744F', '#BE694C'],
-  Fern: ['#3F6D49', '#728F58'],
-  Chamomile: ['#587347', '#FCF0D0'],
-}
-
-function Plant({ stage, variety }: { stage: Stage; variety: Variety }) {
-  if (stage === 0) return null
-  const [green, accent] = palettes[variety]
-  const bloom =
-    stage === 3 &&
-    (variety === 'Calendula' ||
-      variety === 'Nasturtium' ||
-      variety === 'Chamomile')
-
-  return (
-    <g>
-      <path
-        d="M0 0Q-1-9 1-14"
-        stroke={green}
-        strokeWidth="1.7"
-        fill="none"
-        strokeLinecap="round"
-      />
-      <path
-        d="M0-7Q-10-5-12-15Q-3-16 0-7M0-10Q1-20 10-19Q11-12 0-10"
-        fill={green}
-      />
-      {stage >= 2 && (
-        <>
-          <path
-            d="M0-1Q4-19 0-29M0-11L-13-21m14 4 11-7"
-            stroke={green}
-            strokeWidth="1.8"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <path
-            d="M-4-15Q-16-13-20-24Q-8-27-4-15M2-18Q7-29 18-28Q17-19 2-18M1-23Q-7-26-5-34Q4-33 1-23"
-            fill={green}
-          />
-        </>
-      )}
-      {stage === 3 && (
-        <>
-          <path
-            d="M0-5Q-1-23-12-37M2-13Q10-25 13-37M0-26L1-43"
-            stroke={green}
-            strokeWidth="1.6"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <path
-            d="M-6-27Q-18-24-22-34Q-12-37-6-27M7-26Q12-38 22-36Q21-27 7-26"
-            fill={green}
-          />
-          {bloom ? (
-            <g fill={accent}>
-              <path d="M-12-42a3 3 0 0 1 3 2 3 3 0 1 1 2 6 3 3 0 0 1-5 3 3 3 0 0 1-5-3 3 3 0 1 1 2-6 3 3 0 0 1 3-2Z" />
-              <path d="M1-50a4 4 0 0 1 4 3 4 4 0 1 1 3 7 4 4 0 0 1-7 3 4 4 0 0 1-6-3 4 4 0 1 1 2-7 4 4 0 0 1 4-3Z" />
-              <circle cx="14" cy="-39" r="5.5" />
-              <path
-                d="M-12-37h.01M1-44h.01m13 5h.01"
-                stroke={variety === 'Chamomile' ? '#9A6D2C' : '#74432B'}
-                strokeWidth="3.5"
-                strokeLinecap="round"
-              />
-            </g>
-          ) : variety === 'Oats' ? (
-            <path
-              d="M1-37Q-5-43 1-50Q7-43 1-37m-11 2q-9-1-9-10 8 1 9 10m22 1q-1-8 7-11 2 8-7 11"
-              fill={accent}
-            />
-          ) : variety === 'Fern' ? (
-            <path
-              d="M-11-34q-8 0-10-6 7 0 10 6m0-4q-2-6 4-9 0 6-4 9m10 1q-8-3-9-9 7 0 9 9m1-5q0-6 7-9-1 7-7 9m12 7q2-7 9-8-2 7-9 8m1-4q-5-3-4-10 6 4 4 10"
-              fill={accent}
-            />
-          ) : (
-            <path
-              d="M1-36Q-8-42 1-51Q10-43 1-36M-8-32Q-19-32-21-43Q-11-43-8-32M10-32Q11-43 21-45Q22-35 10-32"
-              fill={accent}
-            />
-          )}
-        </>
-      )}
-    </g>
-  )
-}
-
-const furrows = [
-  [173, 91],
-  [224, 116],
-  [276, 141],
-  [118, 116],
-  [169, 141],
-  [221, 166],
-]
-
-function BedArt({ bed, growth }: { bed: number; growth: number }) {
-  const plants = furrows.map(([x, y], slot) => ({
-    x,
-    y,
-    ...planting(bed, slot, growth),
-  }))
-  const depthOrder = [...plants].sort((first, second) => first.y - second.y)
-  return (
-    <svg className="bed-art" viewBox="0 0 404 254" aria-hidden="true">
-      <path d="m48 130 124-67 174 77-126 73Z" fill="#172018" />
-      <g
-        fill="none"
-        stroke="#839074"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="m57 93-2-6m2 6 3-9m-3 9 5-3M106 187l-6-5m6 5-1-9m1 9 3-5m197 12-3-5m3 5 1-9m-1 9 5-4m26-87-3-6m3 6 2-10m-2 10 4-6m-104-60 1-6m-1 6-3-4" />
-      </g>
-      <g fill="#7A7D65">
-        <path d="m68 167 5-5 8 2 2 4-7 4ZM318 173l6-4 6 4-3 4-7-1ZM263 66l6-4 6 3-1 3-8 1ZM139 53l5-3 7 2 1 3-7 2Z" />
-        <path d="m63 174 5-3 4 4-6 2Zm267 4 5-2 2 3-5 2Zm-47-108 5-2 3 3-6 2Z" />
-      </g>
-      <path
-        d="m64 124 157 74 109-56v-16l-156-73L64 108Z"
-        fill="#BD946D"
-        stroke="#89664C"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M64 108 174 53l156 73-109 57Z"
-        fill="#E1BD91"
-        stroke="#89664C"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="m77 109 97-47 143 65-97 49Z"
-        fill="#BE936C"
-        stroke="#A07755"
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-      />
-      <path
-        d="m221 183 109-57v16l-109 56Z"
-        fill="#A67855"
-        stroke="#89664C"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="m71 118 64 30m10 5 67 32m20-1 47-24m11-6 30-15"
-        fill="none"
-        stroke="#89664C"
-        strokeOpacity=".48"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-      />
-      <g
-        fill="none"
-        stroke="#9D7554"
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        strokeDasharray="3 5"
-      >
-        <path d="m123 89 145 67m-100-92-85 42m51 28 91-46m-39 70 91-46" />
-      </g>
-      {depthOrder.map(({ x, y, stage, variety }) => (
-        <g key={`${x}-${y}`} transform={`translate(${x} ${y - 4})`}>
-          <path
-            d="M-12 1q5-5 10-3m3 7q6 1 12-4m-12-2 3-1"
-            fill="none"
-            stroke="#896347"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-          />
-          <Plant stage={stage} variety={variety} />
-        </g>
-      ))}
-    </svg>
-  )
-}
 
 const historyDate = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -224,19 +45,43 @@ const historyDate = new Intl.DateTimeFormat(undefined, {
 type Place =
   | { kind: 'beds' }
   | { kind: 'clearing' }
+  | { kind: 'overview' }
+  | { kind: 'region'; id: Destination }
   | { kind: 'grove'; index: number; resident?: Resident; point?: Point }
+
+export type GardenReading = {
+  count: number
+  revision: number | null
+  date: string | null
+}
 
 export function Garden({
   initialRevision,
   initialDate,
+  initialDestination,
+  suspended,
+  onReading,
 }: {
   initialRevision: number | null
   initialDate: string | null
+  initialDestination: Destination | null
+  suspended: boolean
+  onReading: (reading: GardenReading) => void
 }) {
   const [revision, setRevision] = useState(initialRevision)
   const [asOfDate, setAsOfDate] = useState(initialDate)
   const [selectedBed, selectBed] = useState<number | null>(null)
-  const [place, setPlace] = useState<Place | null>(null)
+  const [place, setPlace] = useState<Place | null>(
+    initialDestination === 'clearing'
+      ? { kind: 'clearing' }
+      : initialDestination === 'overview'
+        ? { kind: 'overview' }
+        : initialDestination === 'bed'
+          ? { kind: 'beds' }
+          : initialDestination
+            ? { kind: 'region', id: initialDestination }
+            : null,
+  )
   const [firstValley] = useState(
     () => initialRevision === null && !forestPreference('visited'),
   )
@@ -252,14 +97,24 @@ export function Garden({
   const count = record?.count ?? data?.count
   const growthCount = count ?? 0
   const groves = groveCount(growthCount)
+  const regions = unlockedRegions(growthCount)
+  const regionDestination =
+    place?.kind === 'region'
+      ? regions.find((region) => region.id === place.id)
+      : undefined
+  const isOverview = place?.kind === 'overview'
   const isClearing = place?.kind === 'clearing'
   const defaultGrove = firstValley && revision === null ? 0 : groves - 1
   const activePlace =
     place?.kind === 'grove' && place.index < groves ? place : null
   const grove = isClearing
     ? 0
-    : (activePlace?.index ?? Math.max(0, defaultGrove))
-  const wildlife = grove === 0 ? forestWildlife(growthCount) : []
+    : (activePlace?.index ??
+      (regionDestination
+        ? regionGrove(regionDestination)
+        : Math.max(0, defaultGrove)))
+  const wildlife = groveWildlife(growthCount, grove)
+  const biome = groveRegion(grove, growthCount)
   const resident = activePlace?.resident
   const destination = activePlace?.point
   const present =
@@ -270,13 +125,15 @@ export function Garden({
       ))
   const point = present ? (destination ?? null) : null
   const showForest = groves > 0 && place?.kind !== 'beds'
-  const forest = useMemo<ForestView | null>(
-    () =>
-      showForest
-        ? { grove, count: growthCount, close: isClearing, focus: point }
-        : null,
-    [showForest, grove, growthCount, isClearing, point],
-  )
+  const forest: ForestView | null = showForest
+    ? {
+        grove,
+        count: growthCount,
+        close: isClearing,
+        focus: point,
+        overview: isOverview,
+      }
+    : null
   const treeCount = groveTreeCount(growthCount, grove)
   const treesLabel = `${treeCount} ${treeCount === 1 ? 'tree' : 'trees'}`
   const residentNote = wildlife.length
@@ -291,7 +148,10 @@ export function Garden({
     recent > 0 &&
     !pending
   const beds = bedCount(growthCount)
-  const bed = Math.min(selectedBed ?? beds - 1, beds - 1)
+  const bed = Math.min(
+    selectedBed ?? (initialDestination === 'bed' ? 0 : beds - 1),
+    beds - 1,
+  )
   const growth = bedGrowth(growthCount, bed)
   const plants = Array.from({ length: PLANTS_PER_BED }, (_, slot) =>
     planting(bed, slot, growth),
@@ -302,6 +162,12 @@ export function Garden({
         stage ? [variety + ', ' + stages[stage - 1].toLowerCase()] : [],
       )
       .join('; ') || 'Bare soil with six planting spots'
+
+  const recordedId = record?.id ?? null
+  useEffect(() => {
+    if (count !== undefined && !switching)
+      onReading({ count, revision: recordedId, date: asOfDate })
+  }, [asOfDate, count, onReading, recordedId, switching])
 
   useEffect(() => {
     if (!reveal) return
@@ -365,6 +231,70 @@ export function Garden({
     }, 'Couldn’t water the garden. Try again.')
   }
 
+  const regionControls = forest ? (
+    <div className="forest-places" role="group" aria-label="Explore the forest">
+      <select
+        aria-label="Forest region"
+        value={isOverview ? 'overview' : biome.id}
+        onChange={(event) =>
+          visit(
+            event.target.value === 'overview'
+              ? { kind: 'overview' }
+              : { kind: 'region', id: event.target.value as Destination },
+          )
+        }
+      >
+        <option value="overview">Forest overview</option>
+        {regions.map((region) => (
+          <option key={region.id} value={region.id}>
+            {region.id === 'trailhead' ? 'Trailhead valley' : region.name}
+          </option>
+        ))}
+      </select>
+      <button
+        className="button secondary"
+        type="button"
+        aria-pressed={isClearing}
+        onClick={() =>
+          visit(isClearing ? { kind: 'grove', index: 0 } : { kind: 'clearing' })
+        }
+      >
+        Trailhead
+      </button>
+      <ForestGuide
+        count={growthCount}
+        grove={grove}
+        onVisit={(index, resident, point) =>
+          visit({ kind: 'grove', index, resident, point }, true)
+        }
+      />
+      {(isClearing || point) && (
+        <button
+          className="text-button"
+          type="button"
+          onClick={() => visit({ kind: 'grove', index: grove }, true)}
+        >
+          Overview
+        </button>
+      )}
+      <button
+        className="text-button"
+        type="button"
+        onClick={() => visit({ kind: 'beds' }, true)}
+      >
+        Browse beds
+      </button>
+    </div>
+  ) : groves > 0 ? (
+    <button
+      className="text-button bed-return"
+      type="button"
+      onClick={() => visit(null, true)}
+    >
+      Back to forest
+    </button>
+  ) : null
+
   return (
     <section className="garden" aria-labelledby="garden">
       <div className="garden-body">
@@ -393,9 +323,13 @@ export function Garden({
             <GardenScene
               bed={bed}
               growth={growth}
+              toolbar={regionControls}
+              suspended={suspended}
               description={
                 forest
-                  ? `Grove ${grove + 1}. ${treesLabel}. ${residentNote}.`
+                  ? isOverview
+                    ? `${forestCount(growthCount).toLocaleString()} trees across ${regions.length} ${regions.length === 1 ? 'region' : 'regions'}.`
+                    : `Grove ${grove + 1}. ${treesLabel}. ${residentNote}.`
                   : bedDescription
               }
               forest={forest}
@@ -404,6 +338,7 @@ export function Garden({
                 revision === null &&
                 !record &&
                 !place &&
+                !isOverview &&
                 grove === 0
               }
               paused={paused}
@@ -430,88 +365,59 @@ export function Garden({
                       {(point ? resident : null) ??
                         (isClearing
                           ? 'Trailhead clearing'
-                          : groves === 1 && treeCount === 0
-                            ? 'River valley'
-                            : `Grove ${grove + 1}`)}
+                          : isOverview
+                            ? 'Forest overview'
+                            : groves === 1 && treeCount === 0
+                              ? 'River valley'
+                              : `Grove ${grove + 1}`)}
                     </p>
                     <p>
-                      {treesLabel} · {residentNote}
+                      {isOverview ? (
+                        `${forestCount(growthCount).toLocaleString()} trees · ${regions.length} ${regions.length === 1 ? 'region' : 'regions'}`
+                      ) : (
+                        <>
+                          {treesLabel} · {residentNote}
+                          {biome.at > GROWTH_PER_BED && ' · ' + biome.name}
+                        </>
+                      )}
                     </p>
                   </div>
-                  <div
-                    className="forest-places"
-                    aria-label="Explore the forest"
-                    role="group"
-                  >
-                    <button
-                      className="button secondary"
-                      type="button"
-                      aria-pressed={isClearing}
-                      onClick={() =>
-                        visit(
-                          isClearing
-                            ? { kind: 'grove', index: 0 }
-                            : { kind: 'clearing' },
-                        )
-                      }
+                  {!isOverview && groves > 1 && (
+                    <div
+                      className="bed-navigation"
+                      role="group"
+                      aria-label="Browse groves"
                     >
-                      Trailhead
-                    </button>
-                    {(isClearing || point) && (
                       <button
-                        className="text-button"
+                        className="icon-button"
                         type="button"
+                        aria-label="Previous grove"
+                        aria-disabled={grove === 0}
                         onClick={() =>
-                          visit({ kind: 'grove', index: grove }, true)
+                          grove > 0 &&
+                          visit({ kind: 'grove', index: grove - 1 })
                         }
                       >
-                        Overview
+                        <Icon name="left" />
                       </button>
-                    )}
-                    {groves > 1 && (
-                      <div
-                        className="bed-navigation"
-                        role="group"
-                        aria-label="Browse groves"
+                      <span aria-live="polite">
+                        {grove + 1} / {groves}
+                      </span>
+                      <button
+                        className="icon-button"
+                        type="button"
+                        aria-label="Next grove"
+                        aria-disabled={grove === groves - 1}
+                        onClick={() =>
+                          grove < groves - 1 &&
+                          visit({ kind: 'grove', index: grove + 1 })
+                        }
                       >
-                        <button
-                          className="icon-button"
-                          type="button"
-                          aria-label="Previous grove"
-                          aria-disabled={grove === 0}
-                          onClick={() =>
-                            grove > 0 &&
-                            visit({ kind: 'grove', index: grove - 1 })
-                          }
-                        >
-                          <Icon name="left" />
-                        </button>
-                        <span aria-live="polite">
-                          {grove + 1} / {groves}
-                        </span>
-                        <button
-                          className="icon-button"
-                          type="button"
-                          aria-label="Next grove"
-                          aria-disabled={grove === groves - 1}
-                          onClick={() =>
-                            grove < groves - 1 &&
-                            visit({ kind: 'grove', index: grove + 1 })
-                          }
-                        >
-                          <Icon name="right" />
-                        </button>
-                      </div>
-                    )}
-                    <button
-                      className="text-button"
-                      type="button"
-                      onClick={() => visit({ kind: 'beds' }, true)}
-                    >
-                      Browse beds
-                    </button>
-                  </div>
-                  {groves > 3 && (
+                        <Icon name="right" />
+                      </button>
+                    </div>
+                  )}
+                  {groves > 3 && !isOverview && (
                     <details className="grove-jump">
                       <summary>Jump to a grove</summary>
                       <form onSubmit={jumpToGrove}>
@@ -572,15 +478,6 @@ export function Garden({
                       <Icon name="right" />
                     </button>
                   </div>
-                  {groves > 0 && (
-                    <button
-                      className="text-button bed-return"
-                      type="button"
-                      onClick={() => visit(null, true)}
-                    >
-                      Back to forest
-                    </button>
-                  )}
                 </div>
               )}
               {!record && (
@@ -613,19 +510,21 @@ export function Garden({
               )}
             </div>
             {forest ? (
-              <div
-                className="grove-meter"
-                role="meter"
-                aria-label="Trees in this grove"
-                aria-valuenow={treeCount}
-                aria-valuemin={0}
-                aria-valuemax={TREES_PER_GROVE}
-                aria-valuetext={treesLabel}
-              >
-                {Array.from({ length: TREES_PER_GROVE }, (_, index) => (
-                  <span key={index} data-earned={index < treeCount} />
-                ))}
-              </div>
+              !isOverview && (
+                <div
+                  className="grove-meter"
+                  role="meter"
+                  aria-label="Trees in this grove"
+                  aria-valuenow={treeCount}
+                  aria-valuemin={0}
+                  aria-valuemax={TREES_PER_GROVE}
+                  aria-valuetext={treesLabel}
+                >
+                  {Array.from({ length: TREES_PER_GROVE }, (_, index) => (
+                    <span key={index} data-earned={index < treeCount} />
+                  ))}
+                </div>
+              )
             ) : (
               <>
                 <div
@@ -744,15 +643,6 @@ export function Garden({
                 {count === 1 ? 'contribution' : 'contributions'}
               </p>
             </div>
-            {forest && (
-              <ForestGuide
-                count={growthCount}
-                grove={grove}
-                onVisit={(index, resident, point) =>
-                  visit({ kind: 'grove', index, resident, point }, true)
-                }
-              />
-            )}
           </>
         )}
       </div>

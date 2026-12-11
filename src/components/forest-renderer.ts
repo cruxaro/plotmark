@@ -13,7 +13,9 @@ import {
 } from 'three'
 import {
   clearing,
-  forestWildlife,
+  groveWildlife,
+  groveCount,
+  type Animal,
   groveTrees,
   riverWidth,
   riverX,
@@ -25,6 +27,7 @@ import {
   type ForestTree,
   type Point,
 } from '../forest'
+import { groveRegion, regionGrove, regions } from '../regions'
 
 type XYZ = [number, number, number]
 type Piece = (
@@ -43,20 +46,41 @@ type Assets = {
   piece: Piece
 }
 
-export function terrainHeight(grove: number, x: number, z: number) {
+export function terrainHeight(
+  grove: number,
+  x: number,
+  z: number,
+  count = Infinity,
+) {
   const shore = Math.abs(x - riverX(grove, z)) - riverWidth(grove, z)
   const phase = (grove % 29) * 1.65
   const variant = grove % 3
+  const region = groveRegion(grove, count).at
   const hillside =
     (variant === 2 ? 0.28 : 0.56) + 0.25 * Math.sin(x * 0.34 + z * 0.18 + phase)
   const ridge =
-    [2.55, 3.4, 0.87][variant] *
+    (region === 1000
+      ? 6.2
+      : region >= 2500
+        ? 4.7
+        : [2.55, 3.4, 0.87][variant]) *
     Math.exp(-((x + 13.9) ** 2 / 18 + (z + 7 + 3 * Math.sin(phase)) ** 2 / 65))
   const bluff =
-    [1.38, 2.65, 1.01][variant] *
+    (region === 100
+      ? 0.88
+      : region >= 2500
+        ? 4.6
+        : [1.38, 2.65, 1.01][variant]) *
     Math.exp(-((x - 11.8) ** 2 / 22 + (z + 10 - 4 * Math.sin(phase)) ** 2 / 39))
+  // Meet the neighboring reach on a common riverbank elevation.
+  const seam =
+    count >= 100
+      ? Math.min(1, Math.max(0, Math.min(z - valleyStart, valleyEnd - z) / 5.5))
+      : 1
   const bank =
-    -0.32 + Math.min(1, Math.max(0, shore / 2.6)) * (hillside + ridge + bluff)
+    -0.32 +
+    Math.min(1, Math.max(0, shore / 2.6)) *
+      (0.67 + (hillside + ridge + bluff - 0.67) * seam)
   if (shore < 0) return bank + Math.max(-0.72, shore * 0.72)
   if (grove !== 0) return bank
   const rim = Math.min(
@@ -73,7 +97,7 @@ function edge(grove: number, z: number, side: number) {
   const taper = Math.max(0, Math.abs(z + 1) - 12)
   return (
     side * (16.7 - 0.28 * taper ** 1.5) +
-    0.41 * Math.sin(z * 0.91 + side + (grove % 11))
+    0.41 * Math.sin((z - grove * (valleyEnd - valleyStart)) * 0.91 + side)
   )
 }
 
@@ -102,13 +126,13 @@ function makeFacets() {
   }
 }
 
-function makeLandscape(grove: number) {
+function makeLandscape(grove: number, count: number, distant = false) {
   const land = makeFacets()
   const river = makeFacets()
   const trail = makeFacets()
   const contour = grove % 3
-  const depth = 44
-  const height = (x: number, z: number) => terrainHeight(grove, x, z)
+  const depth = distant ? 14 : 44
+  const height = (x: number, z: number) => terrainHeight(grove, x, z, count)
   function row(z: number): XYZ[] {
     const center = riverX(grove, z)
     const width = riverWidth(grove, z)
@@ -132,10 +156,10 @@ function makeLandscape(grove: number) {
   const rows = Array.from({ length: depth + 1 }, (_, i) =>
     row(valleyStart + ((valleyEnd - valleyStart) * i) / depth),
   )
-  const grass = [0x526747, 0x61734c, 0x4d6b5a][contour]
-  const ridge = [0x687a52, 0x7c7955, 0x657b60][contour]
-  const shore = [0x767750, 0x81805b, 0x6c7657][contour]
-  const bankTints = [0x494833, 0x484d3b, 0x575039, 0x53513c]
+  const grass = [0x606060, 0x6c6c6c, 0x636363][contour]
+  const ridge = [0x737373, 0x777777, 0x747474][contour]
+  const shore = [0x747474, 0x7e7e7e, 0x727272][contour]
+  const bankTints = [0x474747, 0x4b4b4b, 0x505050, 0x505050]
   for (let r = 0; r < depth; r++) {
     const near = rows[r]
     const far = rows[r + 1]
@@ -174,7 +198,7 @@ function makeLandscape(grove: number) {
       -0.312,
       d,
     ]
-    const tints = [0x5c8981, 0x497e7e, 0x43767b, 0x4c807d, 0x638b80]
+    const tints = [0xb8b8b8, 0x9c9c9c, 0xacacac, 0xb2b2b2, 0xc8c8c8]
     for (let pass = 0; pass < 5; pass++) {
       const left = -1 + (pass / 5) * 2
       const right = left + 0.4
@@ -216,7 +240,7 @@ function makeLandscape(grove: number) {
         return [px, height(px, pz) + 0.092, pz] as XYZ
       })
     }
-    const colors = [0xa08d5f, 0xa69464, 0xa59161, 0x9c8c60]
+    const colors = [0x8e8e8e, 0x949494, 0x929292, 0x8c8c8c]
     for (let i = 0; i < length; i++) {
       const [left, right] = sides(i / length)
       const [nextLeft, nextRight] = sides((i + 1) / length)
@@ -269,15 +293,17 @@ function treeParts(
   ) => void,
 ) {
   const turn = tree.slot * 2.399
-  if (tree.species === 'Pine') {
-    add('stem', 0x5e4c35, [0, 1.5, 0], [0.16, 3, 0.16])
+  const fir = tree.species === 'Fir'
+  const cedar = tree.species === 'Cedar'
+  if (tree.species === 'Pine' || fir || cedar) {
+    add('stem', 0x4e4e4e, [0, 1.5, 0], [0.16, 3, 0.16])
     for (let r = 0; r < 4; r++) {
-      const width = 1.29 - r * 0.23
+      const width = (fir ? 0.93 : cedar ? 1.54 : 1.29) - r * 0.19
       add(
         'cone',
-        [0x345843, 0x426949, 0x517753, 0x64875b][r],
-        [0.06 * r, 1.62 + r * 0.69, 0],
-        [width, 1.73 - r * 0.12, width * 0.94],
+        [0x4f4f4f, 0x5e5e5e, 0x6c6c6c, 0x7c7c7c][r],
+        [0.06 * r, 1.62 + r * (fir ? 0.86 : 0.69), 0],
+        [width, (cedar ? 1.2 : 1.73) - r * 0.12, width * 0.94],
         0.03,
         turn + r * 0.56,
       )
@@ -285,8 +311,9 @@ function treeParts(
     return
   }
   const willow = tree.species === 'Willow'
-  const birch = tree.species === 'Birch'
-  const bark = willow ? 0x756345 : birch ? 0xc5bdaa : 0x715940
+  const birch = tree.species === 'Birch' || tree.species === 'Alder'
+  const low = tree.species === 'Yew'
+  const bark = willow ? 0x656565 : birch ? 0xbdbdbd : 0x5c5c5c
   add(
     'stem',
     bark,
@@ -299,7 +326,7 @@ function treeParts(
       const angle = r * 2.1
       add(
         'box',
-        0x574e43,
+        0x4f4f4f,
         [Math.cos(angle) * 0.085, 0.47 + r * 0.29, Math.sin(angle) * 0.085],
         [0.11, 0.037, 0.06],
         0.18,
@@ -308,16 +335,16 @@ function treeParts(
     }
   }
   const tints = willow
-    ? [0x6a8050, 0x809153, 0x8e9b60, 0x526e45]
+    ? [0x787878, 0x898989, 0x949494, 0x656565]
     : birch
-      ? [0x7c985b, 0x90a868, 0xa6b779, 0x668852]
-      : [0x536f47, 0x6c884b, 0x839954, 0x435f3f]
+      ? [0x8e8e8e, 0x9e9e9e, 0xafafaf, 0x7d7d7d]
+      : [0x666666, 0x7e7e7e, 0x8f8f8f, 0x575757]
   for (let r = 0; r < (willow ? 7 : 5); r++) {
     const angle = turn + r * 2.399
     const radius = willow ? 1.08 : birch ? 0.64 : 0.89
     const x = Math.cos(angle) * radius + (willow ? 0.24 : 0)
     const z = Math.sin(angle) * radius
-    const y = 2.35 + (birch ? (r % 3) * 0.43 : (r % 3) * 0.21)
+    const y = (low ? 1.4 : 2.35) + (birch ? (r % 3) * 0.43 : (r % 3) * 0.21)
     if (r < 3)
       add(
         'stem',
@@ -343,7 +370,7 @@ function treeParts(
   add(
     'leaf',
     tints[2],
-    [willow ? 0.2 : 0, birch ? 3.59 : 3.34, 0],
+    [willow ? 0.2 : 0, birch ? 3.59 : low ? 2.26 : 3.34, 0],
     birch ? [0.69, 0.85, 0.63] : [1.07, 0.75, 1.04],
     0.08,
     turn,
@@ -367,13 +394,13 @@ export function makeForestArt(assets: Assets) {
     roughness: 1,
   })
   const shadow = new MeshBasicMaterial({
-    color: 0x303922,
+    color: 0x353535,
     opacity: 0.17,
     transparent: true,
     depthWrite: false,
   })
   const cloud = new MeshBasicMaterial({
-    color: 0xd1d6b9,
+    color: 0xd3d3d3,
     opacity: 0.43,
     transparent: true,
     depthWrite: false,
@@ -389,6 +416,9 @@ export function makeForestArt(assets: Assets) {
   root.add(still, population, atmosphere, waterLines, highlight)
   const motion: ((time: number) => void)[] = []
   let groveIndex: number | null = null
+  let shownCount = 0
+  let neighbours = ''
+  let terrainKey = ''
 
   function bake(group: Group) {
     const parts = new Map<string, Mesh[]>()
@@ -439,26 +469,62 @@ export function makeForestArt(assets: Assets) {
 
   function place(grove: number, count: number) {
     clearTrees()
-    if (grove !== groveIndex) {
+    const region = groveRegion(grove, count)
+    const adjacent =
+      count >= 100
+        ? [grove - 1, grove + 1].filter(
+            (index) => index >= 0 && index < groveCount(count),
+          )
+        : []
+    const nextNeighbours = adjacent.join(',')
+    const discoveries = [72, 360, 7500].filter((at) => count >= at).length
+    const key = region.id + discoveries
+    if (
+      grove !== groveIndex ||
+      nextNeighbours !== neighbours ||
+      key !== terrainKey
+    ) {
+      neighbours = nextNeighbours
+      terrainKey = key
       clearTerrain()
       groveIndex = grove
-      terrain = makeLandscape(grove).map((geometry, index) => {
-        const mesh = new Mesh(
-          geometry,
-          index === 1 ? waterMaterial : landMaterial,
-        )
-        root.add(mesh)
-        return mesh
-      })
-      details(grove)
+      terrain = [grove, ...adjacent].flatMap((tile) =>
+        makeLandscape(tile, count, tile !== grove).map((geometry, index) => {
+          const mesh = new Mesh(
+            geometry,
+            index === 1 ? waterMaterial : landMaterial,
+          )
+          mesh.position.z = (grove - tile) * (valleyEnd - valleyStart)
+          root.add(mesh)
+          return mesh
+        }),
+      )
+      details(grove, count)
       bake(still)
       bake(waterLines)
     }
+    shownCount = count
     const instanceParts = new Map<
       string,
       { tint: number; object: Object3D }[]
     >()
     const trees = groveTrees(count, grove)
+    for (const tile of adjacent) {
+      const offset = (grove - tile) * (valleyEnd - valleyStart)
+      for (const tree of groveTrees(count, tile).filter(
+        ({ slot }) => slot % 3 === 0,
+      )) {
+        const y = terrainHeight(tile, tree.x, tree.z, count)
+        const pine = ['Pine', 'Fir', 'Cedar'].includes(tree.species)
+        const height = tree.size * (pine ? 2.7 : 1.43)
+        batch(
+          pine ? 'cone' : 'leaf',
+          0x363636,
+          [tree.x, y + height * 0.68, tree.z + offset],
+          [tree.size * 0.91, height, tree.size],
+        )
+      }
+    }
     function batch(
       geometry: string,
       tint: number,
@@ -477,7 +543,7 @@ export function makeForestArt(assets: Assets) {
       instanceParts.set(geometry, parts)
     }
     for (const tree of trees) {
-      const ground = terrainHeight(grove, tree.x, tree.z)
+      const ground = terrainHeight(grove, tree.x, tree.z, count)
       piece(
         population,
         circle,
@@ -523,12 +589,13 @@ export function makeForestArt(assets: Assets) {
         fog.position.x = x + Math.sin(time * 0.18 + fog.position.z) * 0.66
       })
     }
-    if (grove === 0) {
-      for (const animal of forestWildlife(count)) addAnimal(animal)
-    }
+    for (const animal of groveWildlife(count, grove))
+      addAnimal(animal, grove, count)
   }
 
-  function details(grove: number) {
+  function details(grove: number, count: number) {
+    const region = groveRegion(grove, count).at
+    const ground = (x: number, z: number) => terrainHeight(grove, x, z, count)
     for (let i = 0; i < 80; i++) {
       const z = -15.5 + scatter(i * 33 + 19) * 29.4
       const x = -15 + scatter(i * 69 + (grove % 1009)) * 30
@@ -548,9 +615,9 @@ export function makeForestArt(assets: Assets) {
         still,
         rock ? stone : cone,
         rock
-          ? [0x767c68, 0x89907b, 0x636d5c][i % 3]
-          : [0x748754, 0x7e8c50, 0x617941][i % 3],
-        [x, terrainHeight(grove, x, z) + size * 0.21, z],
+          ? [0x797979, 0x8d8d8d, 0x6a6a6a][i % 3]
+          : [0x7f7f7f, 0x858585, 0x707070][i % 3],
+        [x, ground(x, z) + size * 0.21, z],
         rock
           ? [size, size * 0.54, size * 0.73]
           : [size * 0.45, size * 1.62, size * 0.37],
@@ -562,13 +629,13 @@ export function makeForestArt(assets: Assets) {
       const z = -14 + i * (27 / (reeds - 1)) + scatter(i * 18) * 0.47
       const side = i % 4 === 0 ? -1 : 1
       const x = riverX(grove, z) + side * (riverWidth(grove, z) + 0.3)
-      const y = terrainHeight(grove, x, z)
+      const y = ground(x, z)
       for (let blade = -1; blade <= 1; blade++) {
         const h = 0.32 + scatter(i * 37 + blade) * 0.43
         piece(
           still,
           cone,
-          blade ? 0x758649 : 0x9b9c5d,
+          blade ? 0x7e7e7e : 0x979797,
           [x + blade * 0.135, y + h * 0.45, z + blade * 0.14],
           [0.052, h, 0.055],
         ).rotation.z = blade * -0.32
@@ -576,7 +643,7 @@ export function makeForestArt(assets: Assets) {
           piece(
             still,
             leaf,
-            0x94764b,
+            0x797979,
             [x, y + h * 0.9, z],
             [0.055, 0.107, 0.053],
           )
@@ -588,7 +655,7 @@ export function makeForestArt(assets: Assets) {
       const x =
         riverX(grove, z) +
         (scatter(i * 125 + 7) - 0.5) * riverWidth(grove, z) * 1.55
-      const tint = i % 4 ? 0x75a6a0 : 0x9ab6a5
+      const tint = i % 4 ? 0x9b9b9b : 0xafafaf
       piece(
         waterLines,
         box,
@@ -624,65 +691,175 @@ export function makeForestArt(assets: Assets) {
         const radius = 0.19 + scatter(i * 97 + 11) * 1.35
         const x = flowers.x + Math.cos(angle) * radius
         const z = flowers.z + Math.sin(angle) * radius * 0.8
-        const y = terrainHeight(grove, x, z)
+        const y = ground(x, z)
         const h = 0.13 + scatter(i * 731) * 0.26
         piece(
           still,
           stem,
-          0x607c45,
+          0x727272,
           [x, y + h * 0.5, z],
           [0.023, h, 0.023],
         ).rotation.z = 0.22
         piece(
           still,
           leaf,
-          [0xd2ad70, 0xd5c59a, 0xaf885b][i % 3],
+          [0xb0b0b0, 0xc5c5c5, 0x8d8d8d][i % 3],
           [x - h * 0.095, y + h, z],
           [0.092, 0.053, 0.09],
         )
       }
       const x = clearing.x - 2.57
       const z = clearing.z + 1.7
-      const y = terrainHeight(grove, x, z)
+      const y = ground(x, z)
       piece(
         still,
         box,
-        0x79664e,
+        0x686868,
         [x, y + 0.45, z],
         [0.11, 0.9, 0.12],
       ).rotation.z = 0.05
       piece(
         still,
         box,
-        0xb29a71,
+        0x9c9c9c,
         [x + 0.02, y + 0.78, z],
         [0.68, 0.24, 0.09],
       ).rotation.z = 0.05
     }
+    if (count >= 72 && grove === 2) {
+      for (let i = 0; i < 7; i++) {
+        const z = 5.2 + i * 0.47
+        const x = riverX(grove, z) - riverWidth(grove, z) - 0.52
+        piece(
+          still,
+          stone,
+          0xb2b2b2,
+          [x, ground(x, z) + 0.05, z],
+          [0.31, 0.14, 0.23],
+        )
+      }
+    }
+    if (region === 100 && grove === regionGrove(regions[1])) {
+      const z = 1.9
+      const x = riverX(grove, z) - riverWidth(grove, z) - 0.33
+      piece(
+        still,
+        stone,
+        0x525252,
+        [x, ground(x, z) + 0.17, z],
+        [0.87, 0.44, 0.71],
+      )
+      for (let i = 0; i < 10; i++) {
+        piece(
+          still,
+          stem,
+          i % 2 ? 0x686868 : 0x838383,
+          [
+            x + (scatter(i + 79) - 0.5) * 0.93,
+            ground(x, z) + 0.24 + scatter(i + 2) * 0.26,
+            z + (scatter(i + 27) - 0.5) * 0.8,
+          ],
+          [0.058, 0.99, 0.058],
+        ).rotation.set(0, i * 1.71, Math.PI * 0.44, 'YZX')
+      }
+    }
+    if (region === 500) {
+      for (let i = 0; i < 18; i++) {
+        const z = -13 + scatter(i * 97 + 23) * 26
+        const x = trailX(grove, z) - (1.6 + scatter(i * 15) * 4)
+        piece(
+          still,
+          leaf,
+          i % 2 ? 0x535353 : 0x4b4b4b,
+          [x, ground(x, z) + 0.12, z],
+          [0.48, 0.17, 0.36],
+        ).rotation.y = i * 0.61
+      }
+      for (let i = 0; i < 34; i++) {
+        const t = i / 33
+        const z = -9 + t * 12.4
+        const x = -14 + t * (riverX(grove, 3.4) + 12.5) + Math.sin(t * 9) * 0.55
+        const y = ground(x, z)
+        piece(still, stone, 0xa0a0a0, [x, y + 0.019, z], [0.62, 0.085, 0.52])
+        if (i % 3 === 0)
+          piece(
+            still,
+            stone,
+            0x626262,
+            [x + 0.42, y + 0.065, z + 0.22],
+            [0.29, 0.18, 0.27],
+          )
+      }
+    }
+    if ((count >= 360 && grove === 14) || region >= 2500) {
+      const z = 2.67
+      const x = trailX(grove, z) - 2.9
+      const y = ground(x, z)
+      piece(
+        still,
+        stem,
+        0x535353,
+        [x, y + 0.19, z],
+        [0.29, 3.12, 0.29],
+      ).rotation.z = Math.PI / 2 - 0.11
+      piece(
+        still,
+        stem,
+        0xa7a7a7,
+        [x + 1.51, y + 0.33, z],
+        [0.22, 0.09, 0.22],
+      ).rotation.z = Math.PI / 2 - 0.11
+      for (let i = 0; i < 19; i++) {
+        const z = -12 + scatter(i * 19) * 24
+        const x =
+          trailX(grove, z) + (i % 2 ? 1 : -1) * (1.6 + scatter(i * 67) * 2.9)
+        piece(
+          still,
+          leaf,
+          i % 2 ? 0x4e4e4e : 0x696969,
+          [x, ground(x, z) + 0.19, z],
+          [0.24, 0.25, 0.42],
+        ).rotation.y = i * 0.63
+      }
+    }
+    if (count >= 7500 && grove === 311) {
+      for (let i = 0; i < 25; i++) {
+        const z = -4 + i * 0.61
+        const x = trailX(grove, z) + 2.1 + Math.sin(i * 0.13)
+        piece(
+          still,
+          stone,
+          0x959595,
+          [x, ground(x, z) + 0.014, z],
+          [0.42, 0.06, 0.43],
+        )
+      }
+    }
   }
 
-  function addAnimal(animal: ReturnType<typeof forestWildlife>[number]) {
-    const { x, z } = wildlifePoint(animal)
+  function addAnimal(animal: Animal, grove: number, count: number) {
+    const { x, z } = wildlifePoint(animal, grove)
     const group = new Group()
-    group.position.set(x, terrainHeight(0, x, z), z)
+    group.position.set(x, terrainHeight(grove, x, z, count), z)
     population.add(group)
     const form = (tint: number, at: XYZ, size: XYZ, geometry = stone) =>
       piece(group, geometry, tint, at, size)
 
-    if (animal === 'Swallow' || animal === 'Butterflies') {
-      const bird = animal === 'Swallow'
+    if (animal === 'Swallow' || animal === 'Butterflies' || animal === 'Hawk') {
+      const bird = animal !== 'Butterflies'
+      const raptor = animal === 'Hawk'
       const flocks = bird ? 1 : 3
       for (let i = 0; i < flocks; i++) {
         const wings = new Group()
         const step = i * 2.1
         group.add(wings)
-        const tone = bird ? 0x343f37 : [0xe4bc71, 0xe0cc94, 0xc98854][i]
-        const span = bird ? 0.45 : 0.15
-        const elevation = bird ? 4.35 : 0.52
+        const tone = bird ? 0x3c3c3c : [0xbfbfbf, 0xcccccc, 0x929292][i]
+        const span = raptor ? 0.79 : bird ? 0.45 : 0.15
+        const elevation = raptor ? 5.7 : bird ? 4.35 : 0.52
         piece(
           wings,
           stone,
-          bird ? 0x566b5f : 0x705b3e,
+          bird ? 0x666666 : 0x5d5d5d,
           [0, 0, 0],
           [span * 0.27, span * 0.21, span * 0.72],
         )
@@ -715,18 +892,91 @@ export function makeForestArt(assets: Assets) {
       return
     }
 
+    if (animal === 'Beaver') {
+      group.position.y = -0.26
+      form(0x606060, [0, 0.19, 0], [0.27, 0.23, 0.43], leaf)
+      form(0x797979, [0, 0.29, 0.34], [0.19, 0.19, 0.23])
+      form(0x484848, [0, 0.06, -0.52], [0.19, 0.055, 0.32]).rotation.y = 0.25
+      form(0xcacaca, [0, 0.19, 0.52], [0.056, 0.053, 0.025], box)
+      motion.push((time) => {
+        group.rotation.y = 0.42 + Math.sin(time * 0.61) * 0.17
+      })
+      return
+    }
+
+    if (animal === 'Fox') {
+      const profile = new Group()
+      group.add(profile)
+      form(0x888888, [0, 0.52, 0.02], [0.21, 0.22, 0.48], leaf)
+      form(0xababab, [0, 0.67, 0.41], [0.19, 0.19, 0.21])
+      form(0xbebebe, [0, 0.59, 0.59], [0.102, 0.085, 0.16])
+      for (const side of [-1, 1]) {
+        form(0x6b6b6b, [side * 0.1, 0.87, 0.37], [0.079, 0.24, 0.078], cone)
+        for (const end of [-1, 1])
+          form(
+            0x575757,
+            [side * 0.135, 0.24, end * 0.32],
+            [0.045, 0.49, 0.05],
+            stem,
+          )
+      }
+      const tail = piece(
+        profile,
+        leaf,
+        0xb7b7b7,
+        [0.09, 0.44, -0.63],
+        [0.16, 0.14, 0.41],
+      )
+      tail.rotation.y = -0.32
+      motion.push((time) => {
+        tail.rotation.y = -0.32 + 0.18 * Math.sin(time * 1.46)
+      })
+      group.rotation.y = -0.98
+      return
+    }
+
+    if (animal === 'Owl') {
+      form(0x6a6a6a, [0, 1.02, 0], [0.14, 2.08, 0.14], stem)
+      form(0x6e6e6e, [0, 2.12, 0], [0.66, 0.09, 0.1], box).rotation.y = -0.6
+      form(0x8d8d8d, [0, 2.37, 0], [0.22, 0.31, 0.21], leaf)
+      const face = new Group()
+      face.position.set(0, 2.63, 0)
+      group.add(face)
+      piece(face, leaf, 0xb7b7b7, [0, 0, 0.063], [0.24, 0.165, 0.177])
+      for (const side of [-1, 1]) {
+        piece(
+          face,
+          stone,
+          0x424242,
+          [side * 0.094, 0.026, 0.195],
+          [0.037, 0.036, 0.03],
+        )
+        piece(
+          face,
+          cone,
+          0x626262,
+          [side * 0.14, 0.118, 0.02],
+          [0.066, 0.16, 0.066],
+        )
+      }
+      motion.push((time) => {
+        face.rotation.y = Math.sin(time * 0.75) * 0.21
+      })
+      return
+    }
+
     if (animal === 'Rabbit') {
       group.rotation.y = -0.36
-      form(0x98836a, [0, 0.24, 0], [0.22, 0.24, 0.32], leaf)
-      form(0xb09d80, [0, 0.38, 0.23], [0.17, 0.165, 0.17])
-      form(0xe2d8bd, [0, 0.21, -0.27], [0.1, 0.09, 0.104])
+      form(0x868686, [0, 0.24, 0], [0.22, 0.24, 0.32], leaf)
+      form(0x9f9f9f, [0, 0.38, 0.23], [0.17, 0.165, 0.17])
+      form(0xd8d8d8, [0, 0.21, -0.27], [0.1, 0.09, 0.104])
       const ears = [-1, 1].map((side) => {
         const ear = form(
-          0xb7a386,
+          0xa5a5a5,
           [side * 0.073, 0.59, 0.21],
           [0.062, 0.17, 0.043],
         )
-        form(0x483e35, [side * 0.12, 0.41, 0.308], [0.032, 0.031, 0.028])
+        form(0x3f3f3f, [side * 0.12, 0.41, 0.308], [0.032, 0.031, 0.028])
         return ear
       })
       motion.push((time) => {
@@ -743,23 +993,23 @@ export function makeForestArt(assets: Assets) {
       group.rotation.y = -1.28
       for (const side of [-1, 1])
         form(
-          0xb1a182,
+          0xa2a2a2,
           [side * 0.09, 0.29, 0],
           [0.034, 0.58, 0.033],
           stem,
         ).rotation.z = side * 0.09
-      form(0xa5b2a7, [0, 0.67, -0.07], [0.23, 0.21, 0.38], leaf)
-      form(0x788f89, [0, 0.69, -0.2], [0.23, 0.13, 0.31])
-      form(0xbfc8b6, [0, 0.9, 0.2], [0.089, 0.55, 0.083], stem).rotation.x =
+      form(0xaeaeae, [0, 0.67, -0.07], [0.23, 0.21, 0.38], leaf)
+      form(0x8a8a8a, [0, 0.69, -0.2], [0.23, 0.13, 0.31])
+      form(0xc5c5c5, [0, 0.9, 0.2], [0.089, 0.55, 0.083], stem).rotation.x =
         0.36
       const head = new Group()
       head.position.set(0, 1.16, 0.26)
       group.add(head)
-      piece(head, stone, 0xd7d8c4, [0, 0, 0.035], [0.095, 0.091, 0.15])
+      piece(head, stone, 0xd6d6d6, [0, 0, 0.035], [0.095, 0.091, 0.15])
       piece(
         head,
         cone,
-        0xc3a368,
+        0xa6a6a6,
         [0, -0.003, 0.25],
         [0.045, 0.34, 0.045],
       ).rotation.x = Math.PI / 2
@@ -770,30 +1020,53 @@ export function makeForestArt(assets: Assets) {
     }
 
     group.rotation.y = 0.6
+    if (animal === 'Elk') {
+      group.scale.setScalar(1.51)
+      for (const side of [-1, 1]) {
+        form(
+          0xbebebe,
+          [side * 0.22, 1.78, 0.58],
+          [0.036, 0.52, 0.037],
+          stem,
+        ).rotation.z = -side * 0.56
+        form(
+          0xc5c5c5,
+          [side * 0.35, 1.91, 0.63],
+          [0.026, 0.34, 0.028],
+          stem,
+        ).rotation.z = -side * 0.66
+        form(
+          0xc5c5c5,
+          [side * 0.43, 2.02, 0.58],
+          [0.025, 0.22, 0.026],
+          stem,
+        ).rotation.z = side * 0.39
+      }
+    }
     for (const side of [-1, 1]) {
       for (const length of [-1, 1]) {
         form(
-          0x927251,
+          0x767676,
           [side * 0.19, 0.38, length * 0.36],
           [0.075, 0.77, 0.075],
           stem,
         ).rotation.z = -side * 0.065
         form(
-          0x584934,
+          0x4b4b4b,
           [side * 0.22, 0.079, length * 0.36],
           [0.09, 0.13, 0.12],
           box,
         )
       }
-      form(0xbd9365, [side * 0.09, 1.52, 0.51], [0.06, 0.17, 0.05]).rotation.z =
+      form(0x999999, [side * 0.09, 1.52, 0.51], [0.06, 0.17, 0.05]).rotation.z =
         -side * 0.47
     }
-    form(0xa17b54, [0, 0.9, 0], [0.29, 0.3, 0.57], leaf)
-    form(0xc2a27a, [0, 0.8, 0.08], [0.24, 0.18, 0.51])
-    form(0xa17b54, [0, 1.14, 0.38], [0.16, 0.56, 0.15], stem).rotation.x = 0.35
-    form(0xc19364, [0, 1.43, 0.61], [0.15, 0.13, 0.23]).rotation.x = 0.32
-    form(0x5f5240, [0, 1.4, 0.81], [0.099, 0.066, 0.107])
-    form(0xd8c29e, [0, 0.94, -0.51], [0.13, 0.11, 0.17])
+    form(0x808080, [0, 0.9, 0], [0.29, 0.3, 0.57], leaf)
+    form(0xa6a6a6, [0, 0.8, 0.08], [0.24, 0.18, 0.51])
+    form(0x808080, [0, 1.14, 0.38], [0.16, 0.56, 0.15], stem).rotation.x = 0.35
+    form(0x999999, [0, 1.43, 0.61], [0.15, 0.13, 0.23]).rotation.x = 0.32
+    form(0x535353, [0, 1.4, 0.81], [0.099, 0.066, 0.107])
+    form(0xc4c4c4, [0, 0.94, -0.51], [0.13, 0.11, 0.17])
     motion.push((time) => {
       group.rotation.y = 0.6 + 0.13 * Math.sin(time * 0.58)
     })
@@ -817,10 +1090,10 @@ export function makeForestArt(assets: Assets) {
           piece(
             highlight,
             stone,
-            0xa4c0a0,
+            0xb8b8b8,
             [
               x + Math.cos(angle) * halo,
-              terrainHeight(grove, x, z) +
+              terrainHeight(grove, x, z, shownCount) +
                 0.35 +
                 Math.sin(progress * Math.PI) * 0.6,
               z + Math.sin(angle) * halo,
