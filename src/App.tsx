@@ -156,15 +156,21 @@ export function App() {
     const url = '#/garden?' + target
     if (window.location.hash === url)
       document.getElementById('garden')?.focus({ preventScroll: true })
-    else window.location.hash = url
+    else {
+      window.location.hash = url
+      setLocation(url)
+    }
   }
 
   function chooseTask(task: Task) {
     setSearchOpen(false)
     setView(task.completion ? 'Completed' : 'Open')
     setTaskFocus({ id: task.id })
-    if (window.location.hash && window.location.hash !== '#/tasks')
-      window.location.hash = '#/tasks'
+    const taskLocation = window.location.hash ? '#/tasks' : ''
+    if (window.location.hash !== taskLocation)
+      window.location.hash = taskLocation
+    // Commit the route, view, and focus target in the same React update.
+    setLocation(taskLocation)
   }
 
   function changePin(task: Task) {
