@@ -12,6 +12,7 @@ import { QuickAdd, TaskDialog, type DialogAction } from './components/TaskForms'
 import { TaskRow } from './components/TaskRow'
 import { TaskSearch } from './components/TaskSearch'
 import { completionMessage } from './garden'
+import { forestArrival } from './forest'
 import { useToday, useWorkspace, useWrite } from './hooks'
 import { db } from './storage'
 import {
@@ -164,8 +165,11 @@ export function App() {
     void write(async () => {
       const result = await db.completeTask(task.id)
       if (!result) return
+      const arrival = forestArrival(result.count - 1, result.count)
       setFeedback({
-        message: completionMessage(result.count),
+        message: arrival
+          ? `Task completed. ${arrival}`
+          : completionMessage(result.count),
         undo: { id: task.id, token: result.token },
       })
     }, 'Couldn’t complete the task. Try its completion button again.')

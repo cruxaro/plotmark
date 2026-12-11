@@ -1151,3 +1151,133 @@ input::placeholder {
     flex: 1;
   }
 }
+
+.valley-stage {
+  background: #303e32;
+}
+.valley-stage .garden-still {
+  background: #303e32;
+}
+.forest-still-art {
+  width: 100%;
+  height: 100%;
+  max-width: 930px;
+}
+.forest-explore {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.forest-caption {
+  min-width: 0;
+}
+.forest-caption p + p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.forest-place,
+.bed-title {
+  font-weight: 600;
+}
+.forest-places {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.forest-places button,
+.motion-control {
+  font-size: 13px;
+}
+.forest-places [aria-pressed='true'],
+.motion-control[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.grove-meter {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 17px;
+}
+.grove-meter span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--divider);
+}
+.grove-meter [data-earned='true'] {
+  background: var(--accent);
+}
+.forest-guide {
+  margin-top: 14px;
+  border-top: 1px solid var(--divider);
+}
+.forest-guide summary,
+.grove-jump summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
+}
+.forest-guide-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 20px 32px;
+  padding: 6px 0 8px;
+}
+.forest-guide h2 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+.forest-guide ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.forest-guide li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--divider);
+  font-size: 14px;
+}
+.forest-guide li p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.forest-guide li button,
+.bed-return {
+  white-space: nowrap;
+}
+.grove-jump {
+  flex: 1 1 100%;
+}
+.grove-jump form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.grove-jump input {
+  width: 84px;
+  min-height: 44px;
+}
+@media (max-width: 560px) {
+  .forest-places {
+    gap: 2px 6px;
+  }
+  .forest-places .button {
+    padding-inline: 9px;
+  }
+  .valley-stage .garden-image {
+    height: clamp(279px, 85vw, 405px);
+  }
+  .bed-details:has(.bed-return) {
+    flex-wrap: wrap;
+  }
+}
