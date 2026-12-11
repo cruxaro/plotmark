@@ -63,6 +63,7 @@ function makeAmbience() {
       birds = near && habitat !== 'coast'
       const volume = {
         Garden: 0.55,
+        Forest: 0.5,
         Valley: 0.44,
         Regions: 0.18,
         Orbit: 0.024,

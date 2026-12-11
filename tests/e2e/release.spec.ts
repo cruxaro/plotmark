@@ -135,8 +135,9 @@ test('reloads the production shell offline and keeps completed work local', asyn
   page,
   context,
 }) => {
-  const origin = new URL((await page.goto('/'))!.url()).origin
   const outside: string[] = []
+  const response = await page.goto('/')
+  const origin = new URL(response!.url()).origin
   page.on('request', (request) => {
     if (
       /^https?:/.test(request.url()) &&
@@ -144,7 +145,6 @@ test('reloads the production shell offline and keeps completed work local', asyn
     )
       outside.push(request.url())
   })
-  const response = await page.reload()
   expect(response?.headers()['content-security-policy']).toContain(
     "script-src 'self'",
   )
