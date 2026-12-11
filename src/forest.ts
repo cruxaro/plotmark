@@ -300,8 +300,9 @@ export function sitePoint(id: SiteId, grove: number): Point {
         x: riverX(grove, 0.3),
         z: 0.3,
         height: 0.39,
-        angle: -0.1,
-        lift: 2.1,
+        angle: -0.72,
+        lift: 4.7,
+        distance: 8.3,
       }
     case 'eagle':
       return {

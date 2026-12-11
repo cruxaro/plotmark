@@ -364,14 +364,15 @@ function buildAnimal(
     }
     motion.push((time) => {
       const t = time * 0.68
+      const dive = time * 1.2 + 0.9
       const z = point.z + Math.sin(t) * 3.45
       animal.position.set(
         riverX(grove, z) + Math.sin(t * 2) * 0.68,
-        -0.54 + Math.max(0, Math.sin(time * 1.2)) ** 3 * 0.64,
+        -0.54 + Math.max(0, Math.sin(dive)) ** 3 * 0.64,
         z,
       )
       animal.rotation.set(
-        0.33 * Math.cos(time * 1.2),
+        0.33 * Math.cos(dive),
         Math.cos(t) < 0 ? Math.PI : 0,
         0.08 * Math.sin(t),
       )
