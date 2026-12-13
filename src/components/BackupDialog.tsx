@@ -45,7 +45,10 @@ export function BackupDialog({
         return
       }
       try {
-        setBackup(parseBackup(JSON.parse(await file.text())))
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(
+          await file.arrayBuffer(),
+        )
+        setBackup(parseBackup(JSON.parse(text)))
       } catch {
         setError(
           'This file is invalid or uses an unsupported Plotmark backup format.',
