@@ -4,7 +4,7 @@ Plotmark is a browser-based task workspace with a garden that grows as you finis
 
 ## Run locally
 
-Use Node.js 24 and npm.
+Open the [live Plotmark app](https://plotmark-six.vercel.app/) or use Node.js 24 and npm to run it locally.
 
 ```sh
 npm ci

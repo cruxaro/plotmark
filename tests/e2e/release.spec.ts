@@ -115,6 +115,21 @@ test('exports and validates local backups, restores growth, and undoes deletion'
   await expect(backup.getByRole('alert')).toContainText(
     'invalid or uses an unsupported',
   )
+  const malformedUtf8 = Buffer.from(buffer)
+  const taskTitleOffset = malformedUtf8.indexOf(title)
+  expect(taskTitleOffset).toBeGreaterThan(0)
+  malformedUtf8[taskTitleOffset + 4] = 0xff
+  await file.setInputFiles({
+    name: 'broken-encoding.json',
+    mimeType: 'application/json',
+    buffer: malformedUtf8,
+  })
+  await expect(backup.getByRole('alert')).toContainText(
+    'invalid or uses an unsupported',
+  )
+  await expect(
+    backup.getByRole('button', { name: 'Replace workspace' }),
+  ).toHaveCount(0)
   await file.setInputFiles({
     name: 'backup.json',
     mimeType: 'application/json',
