@@ -1,0 +1,532 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4CD71BEC8DB4362E5771C708 /* AppDelegate.swift */ = { isa = PBXBuildFile; fileRef = 3B916897FBB81D329C24467B /* AppDelegate.swift */; };
+		EF4A52B40B1D12FDAD8C35C8 /* Assets.xcassets */ = { isa = PBXBuildFile; fileRef = 4F58710372B7529FF918D8B2 /* Assets.xcassets */; };
+		22FE6BBEBCED2FA56926E2C2 /* Garden.swift */ = { isa = PBXBuildFile; fileRef = 1172AB68FAF5F8FEF2FCAA47 /* Garden.swift */; };
+		78A1ACAF40232EB7B1B0D168 /* GardenDrawing.swift */ = { isa = PBXBuildFile; fileRef = 5A98DD0342D012B98E51BD6F /* GardenDrawing.swift */; };
+		31A9FFB8FD297107A0157B09 /* TaskStore.swift */ = { isa = PBXBuildFile; fileRef = EF2792770BCCFDC5097B395C /* TaskStore.swift */; };
+		2C4DD9581E7D7699F229048A /* Workspace.swift */ = { isa = PBXBuildFile; fileRef = FF2EB5E3FC568AB66BD1FBA0 /* Workspace.swift */; };
+		B250F8FCD035FC1DBEF49D5F /* EditorViewController.swift */ = { isa = PBXBuildFile; fileRef = F820E36FB8F6754C2916BADA /* EditorViewController.swift */; };
+		57CFC57FA4F45B7F388E1C8A /* GardenViewController.swift */ = { isa = PBXBuildFile; fileRef = 06CAD8977E50B248736576B0 /* GardenViewController.swift */; };
+		03E0D14F7CB6161ACFF5E9C1 /* TasksViewController.swift */ = { isa = PBXBuildFile; fileRef = 4616A3B85229B2D56BE54330 /* TasksViewController.swift */; };
+		5E00D72FEE74D64641EAEA65 /* Components.swift */ = { isa = PBXBuildFile; fileRef = B0C82EEBC6A3EB029B57E921 /* Components.swift */; };
+		B4E343C851C048046DC529C2 /* TaskCell.swift */ = { isa = PBXBuildFile; fileRef = 3A106D46AEF64E26B90AC700 /* TaskCell.swift */; };
+		2D7463F090755BDB7A1A5BF3 /* DrawingTests.swift */ = { isa = PBXBuildFile; fileRef = E771040FB73DEFA96254E3AD /* DrawingTests.swift */; };
+		49BBD7E5DA39E69F5C7AD89B /* TaskStoreTests.swift */ = { isa = PBXBuildFile; fileRef = A1524EEE233363DC0DD032A3 /* TaskStoreTests.swift */; };
+		0B4622FE205FF91CAE756889 /* WorkspaceTests.swift */ = { isa = PBXBuildFile; fileRef = A45425C4D793F0EED98E9792 /* WorkspaceTests.swift */; };
+		FB36831163AF01172FC1A67E /* PlotmarkUITests.swift */ = { isa = PBXBuildFile; fileRef = 31C8CA5AB9730CB56B295C95 /* PlotmarkUITests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FE705C4BE4748DFC86A5433F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 985959785319747668373CC6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 42C64BDF7536CB006D4E776A /* Plotmark */;
+			remoteInfo = Plotmark;
+		};
+		CB09BA729447D4414916E667 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 985959785319747668373CC6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 42C64BDF7536CB006D4E776A /* Plotmark */;
+			remoteInfo = Plotmark;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		3B916897FBB81D329C24467B /* AppDelegate.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		4F58710372B7529FF918D8B2 /* Assets.xcassets */ = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		1172AB68FAF5F8FEF2FCAA47 /* Garden.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Garden.swift; sourceTree = "<group>"; };
+		5A98DD0342D012B98E51BD6F /* GardenDrawing.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenDrawing.swift; sourceTree = "<group>"; };
+		EF2792770BCCFDC5097B395C /* TaskStore.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskStore.swift; sourceTree = "<group>"; };
+		FF2EB5E3FC568AB66BD1FBA0 /* Workspace.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		F64D0C4C0F44B00B9E3AC746 /* Info.plist */ = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F820E36FB8F6754C2916BADA /* EditorViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorViewController.swift; sourceTree = "<group>"; };
+		06CAD8977E50B248736576B0 /* GardenViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenViewController.swift; sourceTree = "<group>"; };
+		4616A3B85229B2D56BE54330 /* TasksViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksViewController.swift; sourceTree = "<group>"; };
+		B0C82EEBC6A3EB029B57E921 /* Components.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		3A106D46AEF64E26B90AC700 /* TaskCell.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCell.swift; sourceTree = "<group>"; };
+		A50FB00B79C84D54FF22346F /* Plotmark.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Plotmark.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E771040FB73DEFA96254E3AD /* DrawingTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawingTests.swift; sourceTree = "<group>"; };
+		A1524EEE233363DC0DD032A3 /* TaskStoreTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskStoreTests.swift; sourceTree = "<group>"; };
+		A45425C4D793F0EED98E9792 /* WorkspaceTests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
+		7A06ED21EE383B58B0D0254E /* PlotmarkTests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlotmarkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		31C8CA5AB9730CB56B295C95 /* PlotmarkUITests.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlotmarkUITests.swift; sourceTree = "<group>"; };
+		51A49DCAA8E3BF4114A9DAAD /* PlotmarkUITests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlotmarkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5ACCB59E39070D8A64B49C12 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		407971C16FEFE5175B48977A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACC86E1F6795EF89FD4155DA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D47EB53111188B41DB69596F /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				1172AB68FAF5F8FEF2FCAA47 /* Garden.swift */,
+				5A98DD0342D012B98E51BD6F /* GardenDrawing.swift */,
+				EF2792770BCCFDC5097B395C /* TaskStore.swift */,
+				FF2EB5E3FC568AB66BD1FBA0 /* Workspace.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		E9C60B431CA47AAC21CE20DE /* Screens */ = {
+			isa = PBXGroup;
+			children = (
+				F820E36FB8F6754C2916BADA /* EditorViewController.swift */,
+				06CAD8977E50B248736576B0 /* GardenViewController.swift */,
+				4616A3B85229B2D56BE54330 /* TasksViewController.swift */,
+			);
+			path = Screens;
+			sourceTree = "<group>";
+		};
+		C19C1AF8F80F1DE6CB1B22A0 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				B0C82EEBC6A3EB029B57E921 /* Components.swift */,
+				3A106D46AEF64E26B90AC700 /* TaskCell.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		1AA32E70D94C12C95AAA672C /* Plotmark */ = {
+			isa = PBXGroup;
+			children = (
+				3B916897FBB81D329C24467B /* AppDelegate.swift */,
+				4F58710372B7529FF918D8B2 /* Assets.xcassets */,
+				D47EB53111188B41DB69596F /* Core */,
+				F64D0C4C0F44B00B9E3AC746 /* Info.plist */,
+				E9C60B431CA47AAC21CE20DE /* Screens */,
+				C19C1AF8F80F1DE6CB1B22A0 /* Views */,
+			);
+			path = Plotmark;
+			sourceTree = "<group>";
+		};
+		D7E2D865F25E13E5BAFE6EFA /* PlotmarkTests */ = {
+			isa = PBXGroup;
+			children = (
+				E771040FB73DEFA96254E3AD /* DrawingTests.swift */,
+				A1524EEE233363DC0DD032A3 /* TaskStoreTests.swift */,
+				A45425C4D793F0EED98E9792 /* WorkspaceTests.swift */,
+			);
+			path = PlotmarkTests;
+			sourceTree = "<group>";
+		};
+		0ECE30A92D1AA83B803DE416 /* PlotmarkUITests */ = {
+			isa = PBXGroup;
+			children = (
+				31C8CA5AB9730CB56B295C95 /* PlotmarkUITests.swift */,
+			);
+			path = PlotmarkUITests;
+			sourceTree = "<group>";
+		};
+		4EDC8BFAFC6BD936B849F38C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A50FB00B79C84D54FF22346F /* Plotmark.app */,
+				7A06ED21EE383B58B0D0254E /* PlotmarkTests.xctest */,
+				51A49DCAA8E3BF4114A9DAAD /* PlotmarkUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		44CB005EE2E65D9CC817B0A0 /* Plotmark */ = {
+			isa = PBXGroup;
+			children = (
+				1AA32E70D94C12C95AAA672C /* Plotmark */,
+				D7E2D865F25E13E5BAFE6EFA /* PlotmarkTests */,
+				0ECE30A92D1AA83B803DE416 /* PlotmarkUITests */,
+				4EDC8BFAFC6BD936B849F38C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42C64BDF7536CB006D4E776A /* Plotmark */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F7D5F99BD38B22E39E272BAA /* Configurations for Plotmark */;
+			buildPhases = (
+				7C69A7815B186D5EE46E93DC /* Sources */,
+				5ACCB59E39070D8A64B49C12 /* Frameworks */,
+				40E14EE3B5CBD85C21AAF31A /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = Plotmark;
+			productName = Plotmark;
+			productReference = A50FB00B79C84D54FF22346F /* Plotmark.app */;
+			productType = "com.apple.product-type.application";
+		};
+		68438679270A6B75B5153FB8 /* PlotmarkTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4A4089322F258D1A0D4D3A2A /* Configurations for PlotmarkTests */;
+			buildPhases = (
+				F83878FCC6E13A30BE4FADE3 /* Sources */,
+				407971C16FEFE5175B48977A /* Frameworks */,
+				D408A3DEB9C7E9C5F2450ACE /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				33C18E4CC2B303E79479BB1B /* Plotmark */,
+			);
+			name = PlotmarkTests;
+			productName = PlotmarkTests;
+			productReference = 7A06ED21EE383B58B0D0254E /* PlotmarkTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		7CCB5ACD6CEFB99F34BCBF2E /* PlotmarkUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 79FC86ACA3F52E4629733EB8 /* Configurations for PlotmarkUITests */;
+			buildPhases = (
+				D97FD22258F16ADAD11F7677 /* Sources */,
+				ACC86E1F6795EF89FD4155DA /* Frameworks */,
+				464F9A87BE4922E0459B9B53 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				E87309B11A7820C4891FAC3D /* Plotmark */,
+			);
+			name = PlotmarkUITests;
+			productName = PlotmarkUITests;
+			productReference = 51A49DCAA8E3BF4114A9DAAD /* PlotmarkUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		985959785319747668373CC6 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					42C64BDF7536CB006D4E776A = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					68438679270A6B75B5153FB8 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 42C64BDF7536CB006D4E776A /* Plotmark */;
+					};
+					7CCB5ACD6CEFB99F34BCBF2E = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 42C64BDF7536CB006D4E776A /* Plotmark */;
+					};
+				};
+			};
+			buildConfigurationList = 691FD68057D3B5481ADB4FBC /* Configurations for Project */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 44CB005EE2E65D9CC817B0A0 /* Plotmark */;
+			productRefGroup = 4EDC8BFAFC6BD936B849F38C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42C64BDF7536CB006D4E776A /* Plotmark */,
+				68438679270A6B75B5153FB8 /* PlotmarkTests */,
+				7CCB5ACD6CEFB99F34BCBF2E /* PlotmarkUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		40E14EE3B5CBD85C21AAF31A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EF4A52B40B1D12FDAD8C35C8 /* Assets.xcassets */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D408A3DEB9C7E9C5F2450ACE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		464F9A87BE4922E0459B9B53 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7C69A7815B186D5EE46E93DC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4CD71BEC8DB4362E5771C708 /* AppDelegate.swift */,
+				22FE6BBEBCED2FA56926E2C2 /* Garden.swift */,
+				78A1ACAF40232EB7B1B0D168 /* GardenDrawing.swift */,
+				31A9FFB8FD297107A0157B09 /* TaskStore.swift */,
+				2C4DD9581E7D7699F229048A /* Workspace.swift */,
+				B250F8FCD035FC1DBEF49D5F /* EditorViewController.swift */,
+				57CFC57FA4F45B7F388E1C8A /* GardenViewController.swift */,
+				03E0D14F7CB6161ACFF5E9C1 /* TasksViewController.swift */,
+				5E00D72FEE74D64641EAEA65 /* Components.swift */,
+				B4E343C851C048046DC529C2 /* TaskCell.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F83878FCC6E13A30BE4FADE3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2D7463F090755BDB7A1A5BF3 /* DrawingTests.swift */,
+				49BBD7E5DA39E69F5C7AD89B /* TaskStoreTests.swift */,
+				0B4622FE205FF91CAE756889 /* WorkspaceTests.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D97FD22258F16ADAD11F7677 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB36831163AF01172FC1A67E /* PlotmarkUITests.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		33C18E4CC2B303E79479BB1B /* Plotmark */ = {
+			isa = PBXTargetDependency;
+			target = 42C64BDF7536CB006D4E776A /* Plotmark */;
+			targetProxy = FE705C4BE4748DFC86A5433F /* PBXContainerItemProxy */;
+		};
+		E87309B11A7820C4891FAC3D /* Plotmark */ = {
+			isa = PBXTargetDependency;
+			target = 42C64BDF7536CB006D4E776A /* Plotmark */;
+			targetProxy = CB09BA729447D4414916E667 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		C6F0F1BA116446C8EEB16944 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.Plotmark;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				INFOPLIST_FILE = "Plotmark/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+		};
+		81BAFE770421C6766B266678 /* Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.Plotmark;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				INFOPLIST_FILE = "Plotmark/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+		};
+		6BE3CC3ADD6B88DE62BFAE7F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Plotmark.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Plotmark";
+			};
+		};
+		0E19C58A71EDF8B53B90A146 /* Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Plotmark.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Plotmark";
+			};
+		};
+		E95CC92C1F572FA7CAEE95DB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				TEST_TARGET_NAME = Plotmark;
+			};
+		};
+		02BF292806C9E2B1273F3609 /* Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				TEST_TARGET_NAME = Plotmark;
+			};
+		};
+		433548979C024CC63B5F3B8D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+		};
+		B800A40FDE6F0A0218D9BCD2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F7D5F99BD38B22E39E272BAA /* Configurations for Plotmark */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C6F0F1BA116446C8EEB16944 /* Debug */,
+				81BAFE770421C6766B266678 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4A4089322F258D1A0D4D3A2A /* Configurations for PlotmarkTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6BE3CC3ADD6B88DE62BFAE7F /* Debug */,
+				0E19C58A71EDF8B53B90A146 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		79FC86ACA3F52E4629733EB8 /* Configurations for PlotmarkUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E95CC92C1F572FA7CAEE95DB /* Debug */,
+				02BF292806C9E2B1273F3609 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		691FD68057D3B5481ADB4FBC /* Configurations for Project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				433548979C024CC63B5F3B8D /* Debug */,
+				B800A40FDE6F0A0218D9BCD2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 985959785319747668373CC6 /* Project object */;
+}

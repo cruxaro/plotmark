@@ -1,0 +1,45 @@
+# Plotmark for iPhone
+
+An offline UIKit companion for iOS 16 and later. Each completed task grows one plant by a stage. Tasks live in the app’s sandbox. There is no sign-in, network service, or sync with the web app.
+
+## Run and test
+
+Open `ios/Plotmark.xcodeproj` in Xcode 16 or later. Choose the shared **Plotmark** scheme and an iPhone simulator running iOS 17 or later for testing. Press **⌘R** to run or **⌘U** to run both test targets. No package installation or development team is needed for a simulator.
+
+To run the model, storage, and drawing tests with Swift 6 and Swift Testing on macOS, run `cd ios && swift test --disable-xctest` from the repository root. The package uses the same Core files as the app. Open the Xcode project for UIKit.
+
+## Demo walkthrough
+
+1. Tap **+**, enter “Water the basil” and tap **Save**. Tap the title to rename the task. **Cancel** discards the draft.
+2. Tap the empty circle. The task moves to **Completed** and a basil sprout appears. Tap **Garden** to see the first of 18 stages and the six planting slots.
+3. Return to **Tasks** and relaunch the app. The task is still completed. Tap the checkmark to reopen it and the sprout disappears.
+4. Each third completion matures a plant. The nineteenth starts bed two and reveals the bed navigation buttons.
+
+## iPhone 18 Pro simulator
+
+The UI tests captured these screens on iOS 27.3 with synthetic tasks. The editor uses dark mode and an accessibility text size.
+
+| Completed task | Garden | Edit task |
+| --- | --- | --- |
+| ![Completed task and first sprout](docs/tasks.png) | ![One completed task and a basil sprout](docs/garden.png) | ![Editing a task in dark mode](docs/editor-dark.png) |
+
+The Core Graphics drawing test also renders both ends of the first bed’s progression on macOS.
+
+| First task in light mode | Full bed in dark mode |
+| --- | --- |
+| ![Basil sprout by the lake](docs/sprout.png) | ![Six mature plants at night](docs/full-bed.png) |
+
+## Why progress is derived
+
+[Workspace](Plotmark/Core/Workspace.swift) stores an ID, title and completion state per task. Setting an existing state again does nothing. [Garden](Plotmark/Core/Garden.swift) counts completed tasks, so a retry or title edit cannot award extra growth. Reopening any task subtracts one stage from the newest growth.
+
+The app follows [web title validation](../src/tasks.ts) and [garden rules](../src/garden.ts), including the 240 UTF-16 unit limit after trimming, variety rotation, and three stages per plant. Active tasks keep creation order. Completed tasks show the latest completion first. Scheduling, deletion and the 3D forest stay on the web. The web’s separate ledger preserves anonymous contributions after deletion. This companion has no deletion flow.
+
+[TaskStore](Plotmark/Core/TaskStore.swift) serializes writes through a Swift actor. It atomically replaces a versioned JSON file in Application Support before publishing a new snapshot. This keeps the small, single-scene workspace easy to test. Each edit rewrites the file, a trade-off against indexed updates in Core Data. An unreadable file blocks editing and offers a retry. A failed save keeps the previous snapshot and the editor draft.
+
+See [verification](docs/Verification.md) for commands, test results and coverage limits.
+
+## Résumé bullets
+
+- Built an offline iPhone task manager in Swift with UIKit, Auto Layout and a diffable table view, linking task completion and reopening to a custom Core Graphics garden.
+- Implemented actor-serialized JSON persistence and verified task edits, concurrent completions, failure recovery and garden progression with 11 Swift Testing tests in Debug and Release on macOS.
