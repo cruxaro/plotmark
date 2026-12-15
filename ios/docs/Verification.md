@@ -1,44 +1,55 @@
 # Companion verification
 
-## Ran locally
+Xcode 27.3 (27C47) and Swift 6.4.4 on macOS 27.3. The iPhone 18 Pro simulator ran iOS 27.3 (24C64). The app targets iOS 16 or later. The two test bundles target iOS 17 or later to match Xcode’s test frameworks.
 
-The checkout was clean on `main` at `d48009e`. Work stayed on `codex/ios-companion` under `ios/`. Commands below use zsh from `ios/` unless noted.
-
-| Command | Result |
+| Check | Result |
 | --- | --- |
-| `swift --version` | Apple Swift 6.4.4, arm64 macOS 27.3 |
-| `xcode-select -p` | `/Library/Developer/CommandLineTools` |
-| `xcodebuild -version` | Failed because the selected tools require full Xcode |
-| `xcrun simctl list devices available` | Failed because simctl is absent |
-| `xcrun --show-sdk-path --sdk iphonesimulator` | Simulator SDK unavailable |
-| `xcodebuild -project Plotmark.xcodeproj -scheme Plotmark -destination 'generic/platform=iOS Simulator' build` | Stopped before compilation because full Xcode is absent |
-| `swiftc -swift-version 5 -typecheck -target arm64-apple-ios16.0-simulator Plotmark/*.swift Plotmark/{Core,Screens,Views}/*.swift` | No simulator standard library |
-| `swiftc -swift-version 5 -warnings-as-errors -typecheck Plotmark/Core/*.swift` | Passed on macOS in the app’s Swift language mode |
-| `swiftc -frontend -parse Plotmark/*.swift Plotmark/{Core,Screens,Views}/*.swift` | App syntax passed |
-| `swiftc -frontend -parse PlotmarkUITests/*.swift` | UI test syntax passed |
-| `xcrun swift-format lint --strict --recursive --configuration '{"indentation":{"spaces":4},"lineLength":110}' Plotmark PlotmarkTests PlotmarkUITests Package.swift` | Passed |
-| `plutil -lint Plotmark.xcodeproj/project.pbxproj Plotmark/Info.plist` | Both passed |
-| `xmllint --noout Plotmark.xcodeproj/xcshareddata/xcschemes/Plotmark.xcscheme` | Passed |
-| `sips -g pixelWidth -g pixelHeight -g hasAlpha Plotmark/Assets.xcassets/AppIcon.appiconset/Plotmark.png` | 1024 × 1024, opaque |
-| `PLOTMARK_ART_DIR="$PWD/docs" swift test --disable-xctest` | Debug passed 11/11. Inspected both exported PNGs |
-| `swift test --disable-xctest -c release` | Release passed the same 11/11 |
-| `git diff --cached --check` and `git diff --cached --stat` from repository root | Clean whitespace and iOS-only changes |
+| SwiftPM on macOS, Debug and Release | 11/11 passed in each configuration |
+| Simulator build, install and launch | Passed. Confirmed the empty Tasks screen |
+| Swift Testing on iOS | 11/11 passed |
+| XCTest UI automation on iOS | 2/2 passed |
+| Swift formatting, plist and scheme syntax | Passed |
 
-SwiftPM emitted linker search-path warnings for absent Command Line Tools developer framework and library directories. Both executables linked and ran. Five workspace tests cover validation, editing, ordering, repeat requests and progression. Five store tests use temporary files to exercise relaunches, the bed boundary, concurrent saves, malformed or future data and write failure. One drawing test compares successive renders from 0 through 19 completions and checks the dark palette. The project files and scheme reference all 10 app sources, the asset catalog, three unit test sources and one UI test source.
+The core suite covers title validation, editing, completion order, duplicate and concurrent requests, reopening across bed boundaries, persistence, invalid files, failed writes and drawing changes. The same tests run on both platforms.
 
-No web or shared configuration changed. Web checks were outside this pass.
+- `testTaskGardenRoundTrip` creates a task, completes it, checks the first growth stage in Garden, reopens it, checks the count returns to zero and verifies the active task after relaunch.
+- `testCancelEditPreservesOriginalWithLargeText` uses dark mode and accessibility text, edits a title, cancels and verifies the original title before opening Garden.
 
-## Pending on a Mac with Xcode
+Reviewed the portrait screenshots of Tasks, the editor and Garden in both flows. Physical devices, landscape layout, VoiceOver, Reduce Motion and earlier OS releases were outside this run.
 
-Use the scheme in the README or run the following with an available iPhone simulator UUID.
+The first simulator boot reported a data migration failure at the five-minute mark. Plotmark then installed and launched successfully. The app was built, launched and tested again after aligning the test deployment targets. Xcode skipped App Intents metadata generation because the app does not use that framework.
+
+## Reproduce
+
+Run from `ios/` in zsh. Replace the placeholder with an available iPhone UUID from the device list. Choose a new result bundle path for each run.
 
 ```sh
-cd ios
+xcode-select -p
+xcodebuild -version
 xcrun simctl list devices available
-xcodebuild -project Plotmark.xcodeproj -scheme Plotmark \
-  -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" test
+xcrun simctl list runtimes
+export SIM="YOUR_SIMULATOR_UDID"
+xcrun simctl boot "$SIM"  # only when shut down
+xcrun simctl bootstatus "$SIM"
+
+swift test --disable-xctest -c debug
+swift test --disable-xctest -c release
+xcrun swift-format lint --strict --recursive --configuration '{"indentation":{"spaces":4},"lineLength":110}' Plotmark PlotmarkTests PlotmarkUITests Package.swift
+plutil -lint Plotmark.xcodeproj/project.pbxproj Plotmark/Info.plist
+xmllint --noout Plotmark.xcodeproj/xcshareddata/xcschemes/Plotmark.xcscheme
+
+mkdir -p .build/verify
+xc=(xcodebuild -project Plotmark.xcodeproj -scheme Plotmark
+    -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$PWD/DerivedData"
+    -parallel-testing-enabled NO)
+"${xc[@]}" -jobs 2 build
+xcrun simctl install "$SIM" DerivedData/Build/Products/Debug-iphonesimulator/Plotmark.app
+SIMCTL_CHILD_PLOTMARK_TEST_ID="$(uuidgen)" xcrun simctl launch --terminate-running-process "$SIM" com.plotmark.Plotmark
+xcrun simctl io "$SIM" screenshot .build/verify/manual.png
+N=4
+"${xc[@]}" -jobs 2 -resultBundlePath ".build/verify/Run$N.xcresult" test
+xcrun xcresulttool get test-results summary --path ".build/verify/Run$N.xcresult"
+xcrun xcresulttool export attachments --path ".build/verify/Run$N.xcresult" --output-path ".build/verify/attachments$N"
 ```
 
-- Compile and launch UIKit. Run the 11 Swift Testing tests on iOS and the two XCTest UI flows. The Debug app uses a unique temporary store for each UI test. The first checks creation, completion, Garden, reopening and relaunch. The second checks cancelling an edit with large text and dark appearance.
-- Review the screenshot attachments in Xcode’s test report. Also inspect the list, editor, Garden and keyboard in portrait and landscape with large accessibility text. Check VoiceOver navigation through the completion and edit actions, plant stages and bed controls. Enable Reduce Motion and verify immediate garden changes.
-- No simulator, physical iPhone or assistive technology checks have run. Source parsing cannot validate UIKit APIs, constraints or the accessibility hierarchy.
+Debug launches with a valid `PLOTMARK_TEST_ID` use a separate temporary directory. The UI tests generate a fresh UUID per test and reuse it for the relaunch check. Screenshots are in the Xcode test report. Derived data, fixture stores, and test bundles stay local.

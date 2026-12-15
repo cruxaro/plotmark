@@ -374,6 +374,7 @@
 			isa = XCBuildConfiguration;
 			name = Debug;
 			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -393,6 +394,7 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -412,6 +414,7 @@
 			isa = XCBuildConfiguration;
 			name = Debug;
 			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -430,6 +433,7 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.plotmark.PlotmarkUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;

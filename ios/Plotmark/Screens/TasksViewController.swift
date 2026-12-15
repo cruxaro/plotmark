@@ -101,7 +101,7 @@ final class TasksViewController: UITableViewController {
                 var snapshot = NSDiffableDataSourceSnapshot<Section, Row>()
                 snapshot.appendSections([.overview])
                 snapshot.appendItems([.retry])
-                source.apply(snapshot, animatingDifferences: false)
+                await source.apply(snapshot, animatingDifferences: false)
             }
         }
     }
@@ -167,7 +167,7 @@ final class TasksViewController: UITableViewController {
         guard !saving else { return }
         saving = true
         navigationItem.rightBarButtonItem?.isEnabled = false
-        Task {
+        Task { [self] in
             defer {
                 saving = false
                 navigationItem.rightBarButtonItem?.isEnabled = true

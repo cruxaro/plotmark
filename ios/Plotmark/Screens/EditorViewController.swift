@@ -36,7 +36,7 @@ final class EditorViewController: UIViewController, UITextFieldDelegate {
         field.clearButtonMode = .whileEditing
         field.returnKeyType = .done
         field.autocapitalizationType = .sentences
-        field.addTarget(self, action: #selector(validate), for: .editingChanged)
+        field.addTarget(self, action: #selector(validateTitle), for: .editingChanged)
         let label = UILabel.text(.headline)
         label.text = "Title"
         label.isAccessibilityElement = false
@@ -59,7 +59,7 @@ final class EditorViewController: UIViewController, UITextFieldDelegate {
         ])
         form.isLayoutMarginsRelativeArrangement = true
         form.directionalLayoutMargins = .init(top: 20, leading: 0, bottom: 20, trailing: 0)
-        validate()
+        validateTitle()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -72,7 +72,7 @@ final class EditorViewController: UIViewController, UITextFieldDelegate {
         return false
     }
 
-    @objc private func validate() {
+    @objc private func validateTitle() {
         let draft = field.text ?? ""
         let title = try? Todo.normalized(draft)
         navigationItem.rightBarButtonItem?.isEnabled = !saving && title != nil && title != original
@@ -91,7 +91,7 @@ final class EditorViewController: UIViewController, UITextFieldDelegate {
         saving = true
         field.isEnabled = false
         navigationItem.leftBarButtonItem?.isEnabled = false
-        validate()
+        validateTitle()
         Task {
             do {
                 try await saveDraft(draft)
@@ -100,7 +100,7 @@ final class EditorViewController: UIViewController, UITextFieldDelegate {
                 saving = false
                 field.isEnabled = true
                 navigationItem.leftBarButtonItem?.isEnabled = true
-                validate()
+                validateTitle()
                 hint.text = "Couldn’t save. Your draft is here. Check storage and try Save again."
                 field.accessibilityHint = hint.text
                 UIAccessibility.post(notification: .announcement, argument: hint.text)

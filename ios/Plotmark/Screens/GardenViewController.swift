@@ -8,8 +8,8 @@ final class GardenViewController: UIViewController {
     private let steps = UILabel.text(.subheadline, color: .secondaryLabel)
     private let progress = UIProgressView(progressViewStyle: .default)
     private let plantList = UIStackView()
-    private let previous = UIButton(type: .system)
-    private let next = UIButton(type: .system)
+    private let previousBedButton = UIButton(type: .system)
+    private let nextBedButton = UIButton(type: .system)
 
     init(garden: Garden) {
         self.garden = garden
@@ -40,16 +40,16 @@ final class GardenViewController: UIViewController {
         progress.progressTintColor = .label
         progress.isAccessibilityElement = false
         steps.accessibilityIdentifier = "bedGrowth"
-        previous.setImage(UIImage(systemName: "chevron.backward"), for: .normal)
-        previous.accessibilityLabel = "Previous bed"
-        previous.addTarget(self, action: #selector(back), for: .touchUpInside)
-        next.setImage(UIImage(systemName: "chevron.forward"), for: .normal)
-        next.accessibilityLabel = "Next bed"
-        next.addTarget(self, action: #selector(forward), for: .touchUpInside)
+        previousBedButton.setImage(UIImage(systemName: "chevron.backward"), for: .normal)
+        previousBedButton.accessibilityLabel = "Previous bed"
+        previousBedButton.addTarget(self, action: #selector(back), for: .touchUpInside)
+        nextBedButton.setImage(UIImage(systemName: "chevron.forward"), for: .normal)
+        nextBedButton.accessibilityLabel = "Next bed"
+        nextBedButton.addTarget(self, action: #selector(forward), for: .touchUpInside)
         let controls = UIStackView(arrangedSubviews: [heading])
         controls.alignment = .center
         if garden.bedCount > 1 {
-            for button in [previous, next] {
+            for button in [previousBedButton, nextBedButton] {
                 button.widthAnchor.constraint(equalToConstant: 44).isActive = true
                 button.heightAnchor.constraint(equalToConstant: 44).isActive = true
                 controls.addArrangedSubview(button)
@@ -91,8 +91,8 @@ final class GardenViewController: UIViewController {
     }
 
     private func refresh() {
-        previous.isEnabled = bed > 1
-        next.isEnabled = bed < garden.bedCount
+        previousBedButton.isEnabled = bed > 1
+        nextBedButton.isEnabled = bed < garden.bedCount
         heading.text = "Bed \(bed) of \(garden.bedCount)"
         let growth = garden.growth(in: bed)
         steps.text = "\(growth) of \(Garden.stepsPerBed) growth stages"

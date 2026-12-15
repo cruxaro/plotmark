@@ -4,7 +4,7 @@ An offline UIKit companion for iOS 16 and later. Each completed task grows one p
 
 ## Run and test
 
-Open `ios/Plotmark.xcodeproj` in Xcode 16 or later. Choose the shared **Plotmark** scheme and an installed iPhone simulator. Press **⌘R** to run or **⌘U** to run both test targets. No package installation or development team is needed for a simulator.
+Open `ios/Plotmark.xcodeproj` in Xcode 16 or later. Choose the shared **Plotmark** scheme and an iPhone simulator running iOS 17 or later for testing. Press **⌘R** to run or **⌘U** to run both test targets. No package installation or development team is needed for a simulator.
 
 To run the model, storage, and drawing tests with Swift 6 and Swift Testing on macOS, run `cd ios && swift test --disable-xctest` from the repository root. The package uses the same Core files as the app. Open the Xcode project for UIKit.
 
@@ -15,7 +15,15 @@ To run the model, storage, and drawing tests with Swift 6 and Swift Testing on m
 3. Return to **Tasks** and relaunch the app. The task is still completed. Tap the checkmark to reopen it and the sprout disappears.
 4. Each third completion matures a plant. The nineteenth starts bed two and reveals the bed navigation buttons.
 
-These are Core Graphics renders from the drawing test on macOS. Simulator captures are pending.
+## iPhone 18 Pro simulator
+
+The UI tests captured these screens on iOS 27.3 with synthetic tasks. The editor uses dark mode and an accessibility text size.
+
+| Completed task | Garden | Edit task |
+| --- | --- | --- |
+| ![Completed task and first sprout](docs/tasks.png) | ![One completed task and a basil sprout](docs/garden.png) | ![Editing a task in dark mode](docs/editor-dark.png) |
+
+The Core Graphics drawing test also renders both ends of the first bed’s progression on macOS.
 
 | First task in light mode | Full bed in dark mode |
 | --- | --- |
@@ -29,7 +37,7 @@ The app follows [web title validation](../src/tasks.ts) and [garden rules](../sr
 
 [TaskStore](Plotmark/Core/TaskStore.swift) serializes writes through a Swift actor. It atomically replaces a versioned JSON file in Application Support before publishing a new snapshot. This keeps the small, single-scene workspace easy to test. Each edit rewrites the file, a trade-off against indexed updates in Core Data. An unreadable file blocks editing and offers a retry. A failed save keeps the previous snapshot and the editor draft.
 
-See [verification](docs/Verification.md) for commands, test results and remaining checks.
+See [verification](docs/Verification.md) for commands, test results and coverage limits.
 
 ## Résumé bullets
 
