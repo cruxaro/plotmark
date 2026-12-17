@@ -1,4 +1,5 @@
 import UIKit
+import UniformTypeIdentifiers
 
 private enum Section: Hashable {
     case overview, active, completed
@@ -25,7 +26,14 @@ final class TasksViewController: UITableViewController {
     private let store: TaskStore
     private var workspace: Workspace?
     private var tasksByID: [UUID: Todo] = [:]
-    private var saving = false
+    private var temporaryExport: URL?
+    private var busy = false {
+        didSet {
+            let enabled = !busy && workspace != nil
+            navigationItem.leftBarButtonItem?.isEnabled = enabled
+            navigationItem.rightBarButtonItem?.isEnabled = enabled
+        }
+    }
     private var source: TaskDataSource!
     private let spinner = UIActivityIndicatorView(style: .medium)
 
@@ -43,6 +51,7 @@ final class TasksViewController: UITableViewController {
         add.accessibilityLabel = "Add task"
         add.accessibilityIdentifier = "addTask"
         navigationItem.rightBarButtonItem = add
+        navigationItem.leftBarButtonItem = backupMenu()
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 64
         tableView.register(TaskCell.self, forCellReuseIdentifier: "task")
@@ -87,16 +96,18 @@ final class TasksViewController: UITableViewController {
     }
 
     private func load() {
-        navigationItem.rightBarButtonItem?.isEnabled = false
+        busy = true
         tableView.backgroundView = spinner
         spinner.startAnimating()
         source.apply(NSDiffableDataSourceSnapshot<Section, Row>(), animatingDifferences: false)
         Task {
-            defer { spinner.stopAnimating() }
+            defer {
+                spinner.stopAnimating()
+                busy = false
+            }
             do {
                 let state = try await store.load()
                 display(state)
-                navigationItem.rightBarButtonItem?.isEnabled = true
             } catch {
                 var snapshot = NSDiffableDataSourceSnapshot<Section, Row>()
                 snapshot.appendSections([.overview])
@@ -135,7 +146,7 @@ final class TasksViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: false)
-        guard !saving, let row = source.itemIdentifier(for: indexPath) else { return }
+        guard !busy, let row = source.itemIdentifier(for: indexPath) else { return }
         switch row {
         case .empty: addTask()
         case .retry: load()
@@ -152,10 +163,12 @@ final class TasksViewController: UITableViewController {
     @objc private func addTask() { edit(nil) }
 
     private func edit(_ task: Todo?) {
-        guard !saving, presentedViewController == nil else { return }
+        guard !busy, presentedViewController == nil else { return }
         let editor = EditorViewController(task: task) { [weak self] draft in
             guard let self else { return }
             let change = task.map { Change.rename($0.id, draft) } ?? .add(draft)
+            self.busy = true
+            defer { self.busy = false }
             let state = try await self.store.commit(change)
             self.display(state)
         }
@@ -164,14 +177,10 @@ final class TasksViewController: UITableViewController {
     }
 
     private func setCompleted(_ completed: Bool, for id: UUID) {
-        guard !saving else { return }
-        saving = true
-        navigationItem.rightBarButtonItem?.isEnabled = false
+        guard !busy, presentedViewController == nil else { return }
+        busy = true
         Task { [self] in
-            defer {
-                saving = false
-                navigationItem.rightBarButtonItem?.isEnabled = true
-            }
+            defer { busy = false }
             do {
                 let state = try await store.commit(.setCompleted(id, completed))
                 display(state)
@@ -190,5 +199,124 @@ final class TasksViewController: UITableViewController {
                 present(alert, animated: !UIAccessibility.isReduceMotionEnabled)
             }
         }
+    }
+}
+
+extension TasksViewController: UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+    private func backupMenu() -> UIBarButtonItem {
+        let export = UIAction(title: "Export Backup", image: UIImage(systemName: "square.and.arrow.up")) {
+            [weak self] _ in self?.exportBackup()
+        }
+        let restore = UIAction(title: "Restore Backup", image: UIImage(systemName: "square.and.arrow.down")) {
+            [weak self] _ in self?.chooseBackup()
+        }
+        let item = UIBarButtonItem(
+            image: UIImage(systemName: "folder"), menu: UIMenu(children: [export, restore]))
+        item.accessibilityLabel = "Workspace backups"
+        item.accessibilityIdentifier = "backups"
+        return item
+    }
+
+    private func exportBackup() {
+        guard !busy, presentedViewController == nil else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let file = try await store.exportBackup()
+                temporaryExport = file
+                let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+                picker.delegate = self
+                picker.presentationController?.delegate = self
+                present(picker, animated: !UIAccessibility.isReduceMotionEnabled)
+            } catch {
+                showBackupError(error, exporting: true)
+            }
+        }
+    }
+
+    private func chooseBackup() {
+        guard !busy, presentedViewController == nil else { return }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: false)
+        picker.delegate = self
+        present(picker, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    private func discardExport() {
+        if let temporaryExport {
+            try? FileManager.default.removeItem(at: temporaryExport)
+            self.temporaryExport = nil
+        }
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        discardExport()
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        discardExport()
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if temporaryExport != nil {
+            discardExport()
+            return
+        }
+        guard let url = urls.first else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let backup = try await Task.detached { try WorkspaceBackup.read(from: url) }.value
+                let preview = try await store.preview(backup)
+                showPreview(preview)
+            } catch {
+                showBackupError(error)
+            }
+        }
+    }
+
+    private func showPreview(_ preview: TaskStore.RestorePreview) {
+        let state = preview.replacement
+        let garden = state.garden
+        let steps = garden.growth(in: garden.bedCount)
+        let count = preview.currentCount == 1 ? "1 task" : "\(preview.currentCount) tasks"
+        let message = """
+            \(state.tasks.count - garden.contributions) active · \(garden.contributions) completed
+            \(garden.summary)
+            \(steps) of \(Garden.stepsPerBed) growth stages
+
+            This will replace \(count) and the garden on this iPhone. You can’t undo this.
+            """
+        let alert = UIAlertController(title: "Restore backup?", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(
+            UIAlertAction(title: "Replace Workspace", style: .destructive) { [weak self] _ in
+                self?.restore(preview)
+            })
+        present(alert, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    private func restore(_ preview: TaskStore.RestorePreview) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let state = try await store.restore(preview)
+                display(state)
+                UIAccessibility.post(notification: .announcement, argument: "Workspace restored.")
+            } catch {
+                showBackupError(error)
+            }
+        }
+    }
+
+    private func showBackupError(_ error: Error, exporting: Bool = false) {
+        let title = exporting ? "Couldn’t export backup" : "Couldn’t restore backup"
+        let reason = (error as? BackupError)?.errorDescription ?? "Check available storage and try again."
+        let alert = UIAlertController(
+            title: title, message: "\(reason) Your workspace is unchanged.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 }
