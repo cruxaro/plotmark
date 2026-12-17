@@ -94,4 +94,94 @@ final class PlotmarkUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["gardenTotal"].waitForExistence(timeout: 3))
         capture(app, "Garden with large text in dark mode")
     }
+
+    @MainActor
+    private func addTask(_ title: String, to app: XCUIApplication) {
+        let add = app.buttons["addTask"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        let field = app.textFields["taskTitle"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(title)
+        app.buttons["saveTask"].tap()
+        XCTAssertTrue(app.buttons["Complete \(title)"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func choose(_ action: String, in app: XCUIApplication) {
+        let menu = app.buttons["backups"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        let button = app.buttons[action]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+    }
+
+    @MainActor
+    func testRestoreAcrossLaunches() throws {
+        #if !targetEnvironment(simulator)
+            throw XCTSkip("This test saves a synthetic JSON file in the simulator’s local Files provider.")
+        #else
+            let app = launch()
+            addTask("Water basil", to: app)
+            app.buttons["Complete Water basil"].tap()
+            XCTAssertTrue(app.buttons["Reopen Water basil"].waitForExistence(timeout: 5))
+            addTask("Sow oats", to: app)
+            choose("Export Backup", in: app)
+            let local = app.navigationBars.staticTexts["On My iPhone"]
+            guard local.waitForExistence(timeout: 30) else {
+                throw XCTSkip("Export requires Files to open in On My iPhone.")
+            }
+            // Identify only the new document, even after repeated runs on this simulator.
+            let files = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "Plotmark-"))
+            let existing = Set(files.allElementsBoundByIndex.map(\.identifier))
+            app.buttons["Save"].tap()
+            let ready = expectation(
+                for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["backups"])
+            wait(for: [ready], timeout: 45)
+
+            app.terminate()
+            app.launchEnvironment["PLOTMARK_TEST_ID"] = UUID().uuidString
+            app.launch()
+            addTask("Keep me", to: app)
+
+            for action in ["Cancel", "Replace Workspace"] {
+                choose("Restore Backup", in: app)
+                XCTAssertTrue(local.waitForExistence(timeout: 30))
+                XCTAssertTrue(files.firstMatch.waitForExistence(timeout: 10))
+                let matches = files.allElementsBoundByIndex.filter { !existing.contains($0.identifier) }
+                XCTAssertEqual(matches.count, 1)
+                matches[0].tap()
+                let preview = app.alerts["Restore backup?"]
+                XCTAssertTrue(preview.waitForExistence(timeout: 10))
+                let message = preview.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS %@", "1 active · 1 completed")
+                ).firstMatch
+                XCTAssertTrue(message.label.contains("Bed 1 · Basil · Sprout"))
+                XCTAssertTrue(message.label.contains("1 of 18 growth stages"))
+                XCTAssertTrue(message.label.contains("replace 1 task"))
+                capture(app, "Review before \(action)")
+                preview.buttons[action].tap()
+                if action == "Cancel" {
+                    XCTAssertTrue(app.buttons["Complete Keep me"].waitForExistence(timeout: 5))
+                    XCTAssertFalse(app.buttons["Reopen Water basil"].exists)
+                    app.terminate()
+                    app.launch()
+                    XCTAssertTrue(app.buttons["Complete Keep me"].waitForExistence(timeout: 10))
+                }
+            }
+
+            XCTAssertTrue(app.buttons["Reopen Water basil"].waitForExistence(timeout: 10))
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(app.buttons["Complete Sow oats"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Reopen Water basil"].exists)
+            XCTAssertFalse(app.buttons["Complete Keep me"].exists)
+            app.descendants(matching: .any).matching(identifier: "openGarden").firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["bedGrowth"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.staticTexts["bedGrowth"].label, "1 of 18 growth stages")
+            capture(app, "Restored garden after relaunch")
+        #endif
+    }
 }

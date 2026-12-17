@@ -101,4 +101,143 @@ struct TaskStoreTests {
             #expect(saved.tasks.count == 1)
         }
     }
+
+    @Test func backupRestoresExactTasksAndGardenInAnotherStore() async throws {
+        try await withFile { url in
+            var original = Workspace()
+            for index in 0..<21 {
+                try original.apply(.add("Plant \(index) 🌿"))
+                if index != 1 && index != 4 {
+                    let date = Date(timeIntervalSinceReferenceDate: 785_123_456.1234567 - Double(index))
+                    try original.apply(.setCompleted(original.tasks[index].id, true), at: date)
+                }
+            }
+            // Start with the original v1 on-disk schema, independent of the export format.
+            let json = try JSONEncoder().encode(original)
+            try Data(#"{"version":1,"workspace":\#(String(decoding: json, as: UTF8.self))}"#.utf8).write(
+                to: url)
+            let source = TaskStore(url: url)
+            #expect(try await source.load() == original)
+            let file = try await source.exportBackup()
+            defer { try? FileManager.default.removeItem(at: file) }
+
+            let target = url.appendingPathExtension("other")
+            let destination = TaskStore(url: target)
+            _ = try await destination.load()
+            _ = try await destination.commit(.add("Replace me"))
+            let preview = try await destination.preview(WorkspaceBackup.read(from: file))
+            #expect(preview.currentCount == 1)
+            #expect(preview.replacement.active.map(\.title) == ["Plant 1 🌿", "Plant 4 🌿"])
+            #expect(preview.replacement.garden.summary == "Bed 2 · Calendula · Sprout")
+            // Confirm exactly the snapshot reviewed, even if the selected file subsequently changes.
+            try Data("changed".utf8).write(to: file)
+            let restored = try await destination.restore(preview)
+            #expect(restored.tasks == original.tasks)
+            #expect(restored.completed == original.completed)
+            #expect(restored.garden == original.garden)
+            #expect(try await TaskStore(url: target).load() == original)
+            await #expect(throws: BackupError.stale) { try await destination.restore(preview) }
+        }
+    }
+
+    @Test func editFinishingAfterPreviewInvalidatesConfirmation() async throws {
+        try await withFile { url in
+            let store = TaskStore(url: url)
+            _ = try await store.load()
+            let before = try await store.commit(.add("Seed"))
+            let id = try #require(before.tasks.first?.id)
+            let empty = try WorkspaceBackup(data: WorkspaceBackup.encode(Workspace()))
+            let preview = try await store.preview(empty)
+            let edited = try await store.commit(.rename(id, "Seed tray"))
+            await #expect(throws: BackupError.stale) { try await store.restore(preview) }
+            #expect(try await store.load() == edited)
+            #expect(try await TaskStore(url: url).load() == edited)
+            let fresh = try await store.preview(empty)
+            #expect(try await store.restore(fresh) == Workspace())
+        }
+    }
+
+    @Test func cancellationLeavesOriginalFileIntact() async throws {
+        try await withFile { url in
+            let store = TaskStore(url: url)
+            _ = try await store.load()
+            let before = try await store.commit(.add("Keep"))
+            let bytes = try Data(contentsOf: url)
+            let backup = try WorkspaceBackup(data: WorkspaceBackup.encode(Workspace()))
+            let preview = try await store.preview(backup)
+            let attempt = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try await store.restore(preview)
+            }
+            await #expect(throws: CancellationError.self) { try await attempt.value }
+            #expect(try Data(contentsOf: url) == bytes)
+            #expect(try await store.load() == before)
+            #expect(try await TaskStore(url: url).load() == before)
+        }
+    }
+
+    @Test func failedReplacementPreservesExistingFileAndSnapshot() async throws {
+        try await withFile { url in
+            let store = TaskStore(url: url)
+            _ = try await store.load()
+            let before = try await store.commit(.add("Keep"))
+            let bytes = try Data(contentsOf: url)
+            let backup = try WorkspaceBackup(data: WorkspaceBackup.encode(Workspace()))
+            let preview = try await store.preview(backup)
+            let directory = url.deletingLastPathComponent().path
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory)
+            }
+            await #expect(throws: CocoaError.self) { try await store.restore(preview) }
+            #expect(try Data(contentsOf: url) == bytes)
+            #expect(try await store.load() == before)
+            #expect(try await TaskStore(url: url).load() == before)
+        }
+    }
+
+    @Test func invalidImportsCannotReplaceWorkspace() async throws {
+        try await withFile { url in
+            let store = TaskStore(url: url)
+            _ = try await store.load()
+            let before = try await store.commit(.add("Keep"))
+            let bytes = try Data(contentsOf: url)
+            let file = url.appendingPathExtension("backup")
+            #expect(throws: BackupError.unreadable) { try WorkspaceBackup.read(from: file) }
+            let open = #"{"id":"15617955-5905-44FA-8B1C-43525DDB985E","title":"Read","status":{"open":{}}}"#
+            let cases: [(String, BackupError)] = [
+                ("{", .invalid),
+                (
+                    #"{"format":"plotmark","version":1,"tasks":[],"growth":[],"history":[],"presentation":[]}"#,
+                    .webBackup
+                ),
+                (#"{"format":"other","version":1,"workspace":{"tasks":[]}}"#, .invalid),
+                (#"{"format":"plotmark-ios","version":2}"#, .unsupported),
+                (#"{"format":"plotmark-ios","version":1,"workspace":{}}"#, .invalid),
+            ]
+            for (text, error) in cases {
+                try Data(text.utf8).write(to: file)
+                #expect(throws: error) { try WorkspaceBackup.read(from: file) }
+            }
+            for tasks in [
+                "\(open),\(open)", open.replacingOccurrences(of: "Read", with: " "),
+                open.replacingOccurrences(of: "Read", with: " Read"),
+                open.replacingOccurrences(of: "Read", with: String(repeating: "🌱", count: 121)),
+                open.replacingOccurrences(of: "open", with: "completed"),
+            ] {
+                let text = #"{"format":"plotmark-ios","version":1,"workspace":{"tasks":[\#(tasks)]}}"#
+                #expect(throws: BackupError.invalid) { try WorkspaceBackup(data: Data(text.utf8)) }
+            }
+            var data = try WorkspaceBackup.encode(before)
+            data.append(Data(repeating: 32, count: WorkspaceBackup.byteLimit - data.count))
+            try data.write(to: file)
+            #expect(try WorkspaceBackup.read(from: file).workspace == before)
+            data.append(32)
+            try data.write(to: file)
+            #expect(throws: BackupError.tooLarge) { try WorkspaceBackup.read(from: file) }
+            #expect(try Data(contentsOf: url) == bytes)
+            #expect(try await store.load() == before)
+            #expect(try await TaskStore(url: url).load() == before)
+        }
+    }
 }

@@ -11,6 +11,7 @@
 		22FE6BBEBCED2FA56926E2C2 /* Garden.swift */ = { isa = PBXBuildFile; fileRef = 1172AB68FAF5F8FEF2FCAA47 /* Garden.swift */; };
 		78A1ACAF40232EB7B1B0D168 /* GardenDrawing.swift */ = { isa = PBXBuildFile; fileRef = 5A98DD0342D012B98E51BD6F /* GardenDrawing.swift */; };
 		31A9FFB8FD297107A0157B09 /* TaskStore.swift */ = { isa = PBXBuildFile; fileRef = EF2792770BCCFDC5097B395C /* TaskStore.swift */; };
+		92E882E18F654648BF3E9AC3 /* WorkspaceBackup.swift */ = { isa = PBXBuildFile; fileRef = 119F29614B1342EEBDD26622 /* WorkspaceBackup.swift */; };
 		2C4DD9581E7D7699F229048A /* Workspace.swift */ = { isa = PBXBuildFile; fileRef = FF2EB5E3FC568AB66BD1FBA0 /* Workspace.swift */; };
 		B250F8FCD035FC1DBEF49D5F /* EditorViewController.swift */ = { isa = PBXBuildFile; fileRef = F820E36FB8F6754C2916BADA /* EditorViewController.swift */; };
 		57CFC57FA4F45B7F388E1C8A /* GardenViewController.swift */ = { isa = PBXBuildFile; fileRef = 06CAD8977E50B248736576B0 /* GardenViewController.swift */; };
@@ -46,6 +47,7 @@
 		1172AB68FAF5F8FEF2FCAA47 /* Garden.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Garden.swift; sourceTree = "<group>"; };
 		5A98DD0342D012B98E51BD6F /* GardenDrawing.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenDrawing.swift; sourceTree = "<group>"; };
 		EF2792770BCCFDC5097B395C /* TaskStore.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskStore.swift; sourceTree = "<group>"; };
+		119F29614B1342EEBDD26622 /* WorkspaceBackup.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceBackup.swift; sourceTree = "<group>"; };
 		FF2EB5E3FC568AB66BD1FBA0 /* Workspace.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		F64D0C4C0F44B00B9E3AC746 /* Info.plist */ = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F820E36FB8F6754C2916BADA /* EditorViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorViewController.swift; sourceTree = "<group>"; };
@@ -90,6 +92,7 @@
 				1172AB68FAF5F8FEF2FCAA47 /* Garden.swift */,
 				5A98DD0342D012B98E51BD6F /* GardenDrawing.swift */,
 				EF2792770BCCFDC5097B395C /* TaskStore.swift */,
+				119F29614B1342EEBDD26622 /* WorkspaceBackup.swift */,
 				FF2EB5E3FC568AB66BD1FBA0 /* Workspace.swift */,
 			);
 			path = Core;
@@ -291,6 +294,7 @@
 				22FE6BBEBCED2FA56926E2C2 /* Garden.swift */,
 				78A1ACAF40232EB7B1B0D168 /* GardenDrawing.swift */,
 				31A9FFB8FD297107A0157B09 /* TaskStore.swift */,
+				92E882E18F654648BF3E9AC3 /* WorkspaceBackup.swift */,
 				2C4DD9581E7D7699F229048A /* Workspace.swift */,
 				B250F8FCD035FC1DBEF49D5F /* EditorViewController.swift */,
 				57CFC57FA4F45B7F388E1C8A /* GardenViewController.swift */,

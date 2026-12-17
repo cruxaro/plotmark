@@ -15,6 +15,16 @@ To run the model, storage, and drawing tests with Swift 6 and Swift Testing on m
 3. Return to **Tasks** and relaunch the app. The task is still completed. Tap the checkmark to reopen it and the sprout disappears.
 4. Each third completion matures a plant. The nineteenth starts bed two and reveals the bed navigation buttons.
 
+## Back up or move a workspace
+
+1. In **Tasks**, open the folder button labeled **Workspace backups**. Choose **Export Backup** and save the JSON file in Files. Choose **On My iPhone** for a local copy. Backups contain task titles in plain text. Keep the file somewhere private.
+2. On the destination iPhone, export its current workspace first if you want to keep it. Choose **Workspace backups → Restore Backup** and select the file.
+3. Check the active and completed counts, garden bed and growth in the preview. **Cancel** leaves the workspace alone. **Replace Workspace** replaces all current tasks and their garden. There is no merge or undo. If a save finishes after the preview, open the backup again to review it against the latest workspace.
+
+The [iPhone document](Plotmark/Core/WorkspaceBackup.swift) has `format` set to `plotmark-ios`, `version` set to `1` and a `workspace` containing the ordered task array. It preserves UUIDs, normalized titles and open or completed status. Completion dates use Foundation’s default fractional seconds since 2001-01-01 UTC. Plotmark derives the garden from those tasks. The web app’s `plotmark` exports have a separate format. The private Application Support file keeps its existing version 1 schema.
+
+Import and export both allow up to 5 MiB (5,242,880 bytes), enough for thousands of tasks while bounding the JSON read on iPhone. Plotmark reads a single coordinated snapshot, checks the limit while reading, then validates task IDs and titles before preview. Confirmation uses that snapshot even if the selected file changes. All processing takes place on the device. A Files provider may sync documents according to its own settings.
+
 ## iPhone 18 Pro simulator
 
 The UI tests captured these screens on iOS 27.3 with synthetic tasks. The editor uses dark mode and an accessibility text size.
@@ -42,4 +52,4 @@ See [verification](docs/Verification.md) for commands, test results and coverage
 ## Résumé bullets
 
 - Built an offline iPhone task manager in Swift with UIKit, Auto Layout and a diffable table view, linking task completion and reopening to a custom Core Graphics garden.
-- Implemented actor-serialized JSON persistence and verified task edits, concurrent completions, failure recovery and garden progression with 11 Swift Testing tests in Debug and Release on macOS.
+- Implemented actor-serialized JSON persistence and verified task edits, concurrent completions, failure recovery and garden progression with 16 Swift Testing tests in Debug and Release on macOS.
